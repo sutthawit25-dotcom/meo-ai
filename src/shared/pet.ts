@@ -1,3 +1,5 @@
+import type { FoodId } from './foods';
+
 export const PET_STATES = [
   'IDLE', 'WALKING', 'RUNNING', 'SITTING', 'SLEEPING', 'PLAYING', 'EXPLORING', 'CURIOUS', 'HAPPY', 'SAD', 'GROOMING',
   'EATING', 'TALKING', 'LISTENING', 'THINKING', 'WORKING', 'JUMPING', 'SURPRISED', 'PETTED', 'DRAGGED',
@@ -7,6 +9,10 @@ export type PetState = (typeof PET_STATES)[number];
 /** Lower number wins. */
 export const Priority = { USER: 1, ASSISTANT: 2, NEEDS: 3, AUTONOMOUS: 4 } as const;
 export type Priority = (typeof Priority)[keyof typeof Priority];
+
+export const MOOD_LABEL = { happy: 'อารมณ์ดี', calm: 'สบายๆ', hungry: 'หิวแล้ว', sleepy: 'ง่วงนอน', bored: 'เบื่อๆ' } as const;
+export type Mood = keyof typeof MOOD_LABEL;
+export interface CareView { food: number; energy: number; fun: number; mood: Mood }
 
 export type Facing = 'left' | 'right';
 export type FxName = 'zzz' | 'heart' | 'question' | 'exclaim' | 'note' | 'sparkle' | 'thought' | 'bug';
@@ -21,6 +27,8 @@ export interface PetView {
   facing: Facing;
   fx: FxName | null;
   say: string | null;
+  /** What is in the bowl while eating. */
+  food: FoodId | null;
   /** The window is moving, so the overlay should drive ticks at display rate. */
   moving: boolean;
   paused: boolean;
@@ -28,4 +36,4 @@ export interface PetView {
   seq: number;
 }
 
-export type UserAction = 'pet' | 'poke' | 'feed' | 'play' | 'sleep' | 'wake' | 'jump';
+export type UserAction = 'pet' | 'poke' | 'play' | 'sleep' | 'wake' | 'jump';

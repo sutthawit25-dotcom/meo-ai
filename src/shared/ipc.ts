@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import type { CharacterBundle, CharacterInfo } from './character';
-import type { PetView } from './pet';
+import { FOOD_IDS, type FoodId } from './foods';
+import type { CareView, PetView } from './pet';
 
 export const IPC = {
   init: 'pet:init',
@@ -11,6 +12,7 @@ export const IPC = {
   frame: 'pet:frame',
   interactive: 'pet:interactive',
   action: 'pet:action',
+  feed: 'pet:feed',
   drag: 'pet:drag',
   menu: 'pet:menu',
   log: 'pet:log',
@@ -22,7 +24,8 @@ export const IPC = {
   nameSave: 'name:save',
 } as const;
 
-export const actionSchema = z.enum(['pet', 'poke', 'feed', 'play', 'sleep', 'wake', 'jump']);
+export const actionSchema = z.enum(['pet', 'poke', 'play', 'sleep', 'wake', 'jump']);
+export const foodSchema = z.enum(FOOD_IDS);
 export const dragSchema = z.enum(['start', 'end']);
 
 export const wearSchema = z.object({ slot: z.enum(['head', 'neck']), id: z.string().regex(/^[\w-]+$/).nullable() });
@@ -39,6 +42,7 @@ export interface OverlayLayout {
   clickThrough: boolean;
   /** What the owner calls this cat. */
   name: string;
+  care: CareView;
   hat: string | null;
   neck: string | null;
 }
@@ -58,6 +62,7 @@ export interface MeoPetApi {
   frame(): void;
   setInteractive(on: boolean): void;
   action(action: z.infer<typeof actionSchema>): void;
+  feed(food: FoodId): void;
   drag(phase: z.infer<typeof dragSchema>): void;
   openMenu(): void;
   selectCharacter(id: string): void;

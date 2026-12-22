@@ -228,6 +228,7 @@ class Cat:
 
         # eating: head dips into the bowl from the reference
         bowl = np.array(Image.open(os.path.join(B.HERE, 'keyposes', 'eating.png')).convert('RGBA'))[31:, :32]; bowl[:5][(bowl[:5, :, 0].astype(int) - bowl[:5, :, 1]) > 70] = rgb(132, 84, 56); bowl[:4][bowl[:4, :, :3].astype(int).sum(-1) > 560] = 0; bh, bw = bowl.shape[:2]
+        self.bowl = (mx - bw // 2, BASE + 1 - bh)
         def eat(t):
             k = .5 + .5 * sin(t); f = rig('blink', bob=9 + 3.2 * k, squash=.05, sway=.6 * sin(3 * t), blobs=wag(t))
             x0, y0 = mx - bw // 2, BASE + 1 - bh; m = bowl[..., 3] > 0; f.px[y0:y0 + bh, x0:x0 + bw][m] = bowl[m]; return f
@@ -278,4 +279,4 @@ class Cat:
 
 if __name__ == '__main__':
     for cid in sys.argv[1:] or BREEDS:
-        cat = Cat(cid); B.save(cat.build(), cid, cat.c['name'], cat.c['order'], cat.grab())
+        cat = Cat(cid); A = cat.build(); B.save(A, cid, cat.c['name'], cat.c['order'], cat.grab(), cat.bowl)

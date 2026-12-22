@@ -23,6 +23,7 @@ export class CharacterSheets {
     private readonly sheets: Map<string, Sheet>,
     readonly fx: Map<string, Texture>,
     readonly accessories: Map<string, Texture>,
+    readonly foods: Map<string, Texture>,
   ) {}
 
   static async load(bundle: CharacterBundle): Promise<CharacterSheets> {
@@ -34,10 +35,11 @@ export class CharacterSheets {
     if (!ctx) throw new Error('2D canvas unavailable');
     // Fetch everything at once: over the network, one after another takes many seconds.
     const load = async (key: string, src: string) => [key, await loadImage(src)] as const;
-    const [sheetImages, fxImages, outfitImages] = await Promise.all([
+    const [sheetImages, fxImages, outfitImages, foodImages] = await Promise.all([
       Promise.all(Object.values(manifest.animations).map((a) => load(a.sheet, images[a.sheet]!))),
       Promise.all(Object.entries(manifest.fx).map(([name, f]) => load(name, images[f.file]!))),
       Promise.all(bundle.accessories.map(({ def, image }) => load(def.id, image))),
+      Promise.all(Object.entries(bundle.foods).map(([id, { bowl }]) => load(id, bowl))),
     ]);
     const bySheet = new Map(sheetImages);
     for (const [name, a] of Object.entries(manifest.animations)) {
@@ -66,7 +68,7 @@ export class CharacterSheets {
     const textures = (list: (readonly [string, HTMLImageElement])[]) => new Map(list.map(([key, img]) => [key, nearest(img)]));
     const fx = textures(fxImages);
     const accessories = textures(outfitImages);
-    return new CharacterSheets(bundle, sheets, fx, accessories);
+    return new CharacterSheets(bundle, sheets, fx, accessories, textures(foodImages));
   }
 
   texture(animation: string, frame: number): Texture { return this.sheets.get(animation)!.frames[frame]!; }

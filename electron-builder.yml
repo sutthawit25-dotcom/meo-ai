@@ -22,5 +22,8 @@ nsis:
   shortcutName: MEO AI
   runAfterFinish: true
   deleteAppDataOnUninstall: false
+  include: build/installer.nsh
+# Where installed copies look for updates (latest.yml in the newest GitHub release).
+publish: { provider: github, owner: sutthawit25-dotcom, repo: meo-ai }
 mac: { target: dmg, category: public.app-category.entertainment, icon: assets/icons/icon.png }
 linux: { target: AppImage, category: Utility, icon: assets/icons/icon.png }

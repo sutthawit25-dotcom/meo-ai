@@ -13,7 +13,7 @@ export class ActivityScheduler {
     if (activities.length === 0) throw new Error('ActivityScheduler needs at least one activity');
   }
 
-  next(now: number, allowed: (a: Activity) => boolean = () => true): Activity {
+  next(now: number, allowed: (a: Activity) => boolean = () => true, weigh: (a: Activity) => number = () => 1): Activity {
     const usable = this.activities.filter(allowed);
     const pool = usable.length > 0 ? usable : this.activities.slice(0, 1);
     let ready = pool.filter((a) => a.id !== this.last && now >= (this.readyAt.get(a.id) ?? 0));
@@ -21,8 +21,8 @@ export class ActivityScheduler {
       // Everything is cooling down: take whichever becomes ready first.
       ready = [pool.reduce((a, b) => ((this.readyAt.get(b.id) ?? 0) < (this.readyAt.get(a.id) ?? 0) ? b : a))];
     }
-    let roll = this.rng() * ready.reduce((sum, a) => sum + a.weight, 0);
-    const chosen = ready.find((a) => (roll -= a.weight) < 0) ?? ready[ready.length - 1]!;
+    let roll = this.rng() * ready.reduce((sum, a) => sum + a.weight * weigh(a), 0);
+    const chosen = ready.find((a) => (roll -= a.weight * weigh(a)) < 0) ?? ready[ready.length - 1]!;
     this.last = chosen.id;
     return chosen;
   }

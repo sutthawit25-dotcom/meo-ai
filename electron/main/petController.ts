@@ -1,7 +1,9 @@
 import { screen, type BrowserWindow, type Rectangle } from 'electron';
 import type { CharacterManifest } from '@shared/character';
 import { IPC, type OverlayLayout } from '@shared/ipc';
+import { favouriteOf, type FoodId } from '@shared/foods';
 import type { PetView, UserAction, Vec } from '@shared/pet';
+import { PetCare } from '@services/pet/care';
 import { PetBrain } from '@services/pet/brain';
 import { clampTo, contains, distanceTo, footArea } from '@services/pet/roam';
 import { footFromGrab, groundSpeed, windowGeometry } from '@services/pet/windowGeometry';
@@ -9,11 +11,14 @@ import type { SettingsStore } from './settingsStore';
 
 const IDLE_TICK_MS = 100;
 const CURSOR_POLL_MS = 60;
+const CARE_SAVE_MS = 60_000;
 const HOP_CHANCE = 0.12;
 
 /** Connects the brain to a real window: position, displays, cursor and mouse pass-through. */
 export class PetController {
   readonly brain: PetBrain;
+  private readonly care: PetCare;
+  private careSavedAt = Date.now();
   private tickTimer: NodeJS.Timeout | null = null;
   private cursorTimer: NodeJS.Timeout | null = null;
   private interactive = false;
@@ -25,12 +30,15 @@ export class PetController {
 
   constructor(private readonly win: BrowserWindow, private manifest: CharacterManifest, private readonly settings: SettingsStore) {
     const start = this.restorePosition();
+    this.care = new PetCare(settings.get().care, manifest.id, Date.now());
     this.brain = new PetBrain(start, {
       area: (from) => this.roamArea(from),
       speed: (animation) => groundSpeed(this.manifest, animation, this.settings.get().scale),
       canMove: () => !this.settings.get().locked,
       canSpeak: () => this.settings.get().speech,
       name: () => this.name(),
+      need: () => this.care.need(Date.now()),
+      weigh: (activity) => this.care.weigh(activity),
     }, Date.now(), (view) => this.send(IPC.view, view));
     if (settings.get().paused) this.brain.setPaused(true, Date.now());
     settings.onChange((next, prev) => {
@@ -60,6 +68,7 @@ export class PetController {
       screen.off(event as 'display-added', this.onDisplaysChanged);
     }
     this.savePosition();
+    this.saveCare();
   }
 
   suspend(): void { this.suspended = true; this.endDrag(); this.updateTimers(); this.savePosition(); }
@@ -71,6 +80,8 @@ export class PetController {
     if (this.dragging) this.followCursor();
     else {
       this.brain.tick(Date.now());
+      this.care.tick(Date.now(), this.brain.view.state === 'SLEEPING', this.brain.view.paused);
+      if (Date.now() - this.careSavedAt > CARE_SAVE_MS) this.saveCare();
       if (this.brain.view.moving) this.send(IPC.travel, this.brain.travelled);
     }
     this.applyWindow();
@@ -79,10 +90,26 @@ export class PetController {
   layout(): OverlayLayout {
     const { scale, clickThrough, hat, neck } = this.settings.get();
     const g = this.geometry();
-    return { scale, foot: g.foot, ui: g.ui, clip: g.clip, clickThrough, name: this.name(), hat, neck };
+    return { scale, foot: g.foot, ui: g.ui, clip: g.clip, clickThrough, name: this.name(), care: this.care.view(), hat, neck };
   }
 
-  act(action: UserAction): void { this.brain.act(action, Date.now()); }
+  act(action: UserAction): void {
+    const before = this.brain.activityId;
+    if (!this.brain.act(action, Date.now())) return;
+    if (action === 'pet' && before === 'user_pet') return; // one long stroke counts once
+    this.care.did(action);
+    this.applyWindow();
+  }
+
+  feed(food: FoodId): void {
+    if (!this.brain.feed(food, food === favouriteOf(this.manifest.id), this.care.full, Date.now())) return;
+    this.care.fed(food);
+    this.saveCare();
+    this.applyWindow();
+  }
+
+  /** Lets the cat pass on a message from the app. */
+  announce(text: string, asked = false): void { this.brain.announce(text, asked, Date.now()); }
 
   name(): string { return this.settings.get().names[this.manifest.id] ?? this.manifest.name; }
 
@@ -91,6 +118,7 @@ export class PetController {
     this.endDrag();
     this.setInteractive(false);
     this.manifest = manifest;
+    this.care.select(manifest.id, Date.now());
     this.keepOnScreen();
     this.brain.greet(Date.now());
     this.send(IPC.character, null);
@@ -144,6 +172,11 @@ export class PetController {
   savePosition(): void {
     const p = this.brain.position;
     this.settings.set({ position: { x: Math.round(p.x), y: Math.round(p.y) } });
+  }
+
+  private saveCare(): void {
+    this.careSavedAt = Date.now();
+    this.settings.set({ care: this.care.dump() });
   }
 
   private sprite(): { halfWidth: number; height: number } {

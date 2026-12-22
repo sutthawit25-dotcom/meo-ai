@@ -1,7 +1,7 @@
 {
   "name": "meo-ai",
   "productName": "MEO AI",
-  "version": "0.6.0",
+  "version": "0.7.0",
   "description": "MEO AI – Your Little Desktop Cat",
   "author": "MEO AI",
   "private": true,
@@ -15,7 +15,7 @@
     "start": "electron-vite preview",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
-    "sprites": "python3 tools/sprites/extract.py && python3 tools/sprites/build.py && python3 tools/sprites/extract_breeds.py && python3 tools/sprites/build_breeds.py && python3 tools/sprites/accessories.py && python3 tools/sprites/check_legs.py",
+    "sprites": "python3 tools/sprites/extract.py && python3 tools/sprites/build.py && python3 tools/sprites/extract_breeds.py && python3 tools/sprites/build_breeds.py && python3 tools/sprites/accessories.py && python3 tools/sprites/foods.py && python3 tools/sprites/check_legs.py",
     "dist:win": "npm run build && electron-builder --win --x64"
   },
   "engines": {
@@ -32,6 +32,7 @@
     "@vitejs/plugin-react": "^6.3.1",
     "electron": "^45.8.2",
     "electron-builder": "^26.18.0",
+    "electron-updater": "^6.8.11",
     "electron-vite": "^6.0.0",
     "pixi.js": "^8.24.0",
     "react": "^19.3.1",

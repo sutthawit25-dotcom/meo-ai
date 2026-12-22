@@ -1,5 +1,10 @@
 import { z } from 'zod';
 
+const level = z.number().min(0).max(100);
+/** 0 = needs it badly, 100 = could not be better. `at` is wall-clock time of the last update. */
+export const careSchema = z.object({ food: level, energy: level, fun: level, at: z.number() });
+export type CareState = z.infer<typeof careSchema>;
+
 export const PET_SCALES = [1, 1.5, 2, 3, 4] as const;
 
 export const NAME_MAX = 16;
@@ -15,6 +20,8 @@ export const settingsSchema = z.object({
   character: z.string().default('meo'),
   /** Names given by the owner, per cat. */
   names: z.record(z.string(), z.string()).default({}),
+  /** Hunger, energy and fun, per cat. */
+  care: z.record(z.string(), careSchema).default({}),
   hat: z.string().nullable().default(null),
   neck: z.string().nullable().default(null),
   scale: z.number().min(1).max(4).default(2),
@@ -25,6 +32,8 @@ export const settingsSchema = z.object({
   /** true = the whole pet ignores the mouse, even its body. */
   clickThrough: z.boolean().default(false),
   speech: z.boolean().default(true),
+  startWithComputer: z.boolean().default(false),
+  checkUpdates: z.boolean().default(true),
   roam: z.enum(['bottom', 'full']).default('bottom'),
   crossDisplays: z.boolean().default(false),
   position: z.object({ x: z.number(), y: z.number() }).nullable().default(null),

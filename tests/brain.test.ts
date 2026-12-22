@@ -61,7 +61,7 @@ describe('PetBrain', () => {
   it('lets the user interrupt anything, but nothing below interrupts the user', () => {
     const { brain, run, now } = make();
     run(20_000);
-    expect(brain.act('feed', now())).toBe(true);
+    expect(brain.feed('tuna', false, false, now())).toBe(true);
     expect(brain.view.state).toBe('EATING');
     const lower = { id: 'x', priority: Priority.ASSISTANT, weight: 0, cooldownMs: 0, steps: [{ kind: 'anim', state: 'THINKING', animation: 'thinking', ms: [10, 10] }] } as const;
     expect(brain.request(lower, now())).toBe(false);
@@ -118,6 +118,26 @@ describe('PetBrain', () => {
     expect(brain.position).toEqual(p);
     expect(views.slice(from).some((v) => v.moving)).toBe(false);
     expect(new Set(views.slice(from).map((v) => v.state)).size).toBeGreaterThan(5);
+  });
+
+  it('shows the served food only while eating', () => {
+    const { brain, views, run, now } = make();
+    brain.feed('salmon', true, false, now());
+    expect(brain.view).toMatchObject({ animation: 'eating', food: 'salmon' });
+    run(30_000);
+    expect(views.some((v) => v.say?.includes('แซลมอน'))).toBe(true);
+    for (const v of views) if (v.animation !== 'eating') expect(v.food).toBeNull();
+    brain.feed('milk', false, false, now());
+    brain.startDrag();
+    expect(brain.view.food).toBeNull();
+  });
+
+  it('is not woken by news, only by an answer the owner is waiting for', () => {
+    const { brain, now } = make();
+    brain.act('sleep', now());
+    expect(brain.announce('มีเวอร์ชันใหม่', false, now())).toBe(false);
+    expect(brain.announce('โหลดเสร็จแล้ว', true, now())).toBe(true);
+    expect(brain.view.say).toBe('โหลดเสร็จแล้ว');
   });
 
   it('uses its name when it speaks', () => {

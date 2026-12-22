@@ -1,7 +1,10 @@
 import { accessorySchema, characterManifestSchema, type CharacterBundle, type CharacterInfo } from '@shared/character';
 import { z } from 'zod';
+import { FOOD_IDS, favouriteOf, foodFiles, type FoodId } from '@shared/foods';
+import type { CareState } from '@shared/settings';
+import { PetCare } from '@services/pet/care';
 import type { MeoPetApi, OverlayLayout, Wear } from '@shared/ipc';
-import type { PetView, Rect, Vec } from '@shared/pet';
+import type { PetView, Rect, UserAction, Vec } from '@shared/pet';
 import { PetBrain } from '@services/pet/brain';
 import { clampTo, contains, footArea } from '@services/pet/roam';
 import { footFromGrab, groundSpeed, windowGeometry } from '@services/pet/windowGeometry';
@@ -26,13 +29,18 @@ export async function loadBundle(base: string, id: string): Promise<CharacterBun
     const def = accessorySchema.parse(await json(`${base}accessories/${id}/accessory.json`));
     return { def, image: `${base}accessories/${id}/${def.image}` };
   }));
-  return { manifest, images: Object.fromEntries(files.map((f) => [f, dir + f])), accessories };
+  const foods = Object.fromEntries(FOOD_IDS.map((food) => {
+    const { bowl, icon } = foodFiles(food);
+    return [food, { bowl: base + bowl, icon: base + icon }];
+  })) as CharacterBundle['foods'];
+  return { manifest, foods, images: Object.fromEntries(files.map((f) => [f, dir + f])), accessories };
 }
 
 /** Plays the part of Electron's main process: an iframe is the pet's window and the page is the desktop. */
 export class WebHost {
   readonly api: MeoPetApi;
   private readonly brain: PetBrain;
+  private readonly care: PetCare;
   private readonly views = new Set<(v: PetView) => void>();
   private readonly layouts = new Set<(l: OverlayLayout) => void>();
   private readonly cursors = new Set<(p: Vec | null) => void>();
@@ -45,7 +53,8 @@ export class WebHost {
   names: Record<string, string> = {};
   readonly outfit: { head: string | null; neck: string | null } = { head: null, neck: null };
 
-  constructor(private readonly frame: HTMLIFrameElement, private bundle: CharacterBundle, private readonly characters: CharacterInfo[], private readonly onSelect: (id: string) => void, private readonly onAskName: () => void, private readonly onWear: (choice: Wear) => void, private readonly scale: number, private readonly ground: () => number, touch: boolean) {
+  constructor(private readonly frame: HTMLIFrameElement, private bundle: CharacterBundle, private readonly characters: CharacterInfo[], private readonly onSelect: (id: string) => void, private readonly onAskName: () => void, private readonly onWear: (choice: Wear) => void, private readonly scale: number, private readonly ground: () => number, touch: boolean, care: Record<string, CareState>) {
+    this.care = new PetCare(care, bundle.manifest.id, Date.now());
     const area = this.area('bottom');
     this.brain = new PetBrain({ x: area.x + area.width * 0.6, y: area.y + area.height }, {
       area: () => this.area('bottom'),
@@ -53,6 +62,8 @@ export class WebHost {
       canMove: () => true,
       canSpeak: () => true,
       name: () => this.name(),
+      need: () => this.care.need(Date.now()),
+      weigh: (activity) => this.care.weigh(activity),
     }, performance.now(), (v) => this.views.forEach((fn) => fn(v)));
 
     const subscribe = <T>(set: Set<T>) => (fn: T) => { set.add(fn); return () => { set.delete(fn); }; };
@@ -61,7 +72,8 @@ export class WebHost {
       onView: subscribe(this.views), onLayout: subscribe(this.layouts), onCursor: subscribe(this.cursors), onTravel: subscribe(this.travels),
       frame: () => this.tick(),
       setInteractive: (on) => { frame.style.pointerEvents = on || touch ? 'auto' : 'none'; },
-      action: (a) => { this.brain.act(a, performance.now()); },
+      action: (a) => this.act(a),
+      feed: (food) => this.feed(food),
       drag: (phase) => (phase === 'start' ? this.startDrag() : this.endDrag()),
       onCharacter: subscribe(this.swaps), selectCharacter: (id) => this.onSelect(id),
       askName: () => this.onAskName(),
@@ -85,6 +97,21 @@ export class WebHost {
     }, true);
   }
 
+  careOfAll(): Record<string, CareState> { return this.care.dump(); }
+
+  private act(action: UserAction): void {
+    const before = this.brain.activityId;
+    if (!this.brain.act(action, performance.now()) || (action === 'pet' && before === 'user_pet')) return;
+    this.care.did(action);
+    this.place();
+  }
+
+  private feed(food: FoodId): void {
+    if (!this.brain.feed(food, food === favouriteOf(this.bundle.manifest.id), this.care.full, performance.now())) return;
+    this.care.fed(food);
+    this.place();
+  }
+
   call(): void {
     const { x, y, width, height } = this.area('bottom');
     this.brain.call({ x: x + width / 2, y: y + height }, performance.now());
@@ -93,6 +120,7 @@ export class WebHost {
   setCharacter(bundle: CharacterBundle): void {
     this.endDrag();
     this.bundle = bundle;
+    this.care.select(bundle.manifest.id, Date.now());
     this.brain.moveTo(clampTo(this.brain.position, this.area('full')));
     this.brain.greet(performance.now());
     this.place();
@@ -127,6 +155,7 @@ export class WebHost {
     if (this.dragging) this.brain.moveTo(footFromGrab(this.bundle.manifest, this.scale, this.cursor, this.brain.view.facing));
     else {
       this.brain.tick(performance.now());
+      this.care.tick(Date.now(), this.brain.view.state === 'SLEEPING');
       if (this.brain.view.moving) this.travels.forEach((fn) => fn(this.brain.travelled));
     }
     this.place();
@@ -153,7 +182,7 @@ export class WebHost {
   private geometry() { return windowGeometry(this.bundle.manifest, this.scale, this.brain.position, this.desk()); }
   private layout(): OverlayLayout {
     const g = this.geometry();
-    return { scale: this.scale, foot: g.foot, ui: g.ui, clip: g.clip, clickThrough: false, name: this.name(), hat: this.outfit.head, neck: this.outfit.neck };
+    return { scale: this.scale, foot: g.foot, ui: g.ui, clip: g.clip, clickThrough: false, name: this.name(), care: this.care.view(), hat: this.outfit.head, neck: this.outfit.neck };
   }
 
   private place(): void {

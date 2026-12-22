@@ -8,6 +8,8 @@ import { NameWindow } from './nameWindow';
 import { createPetWindow, loadPage } from './petWindow';
 import { SettingsStore } from './settingsStore';
 import { PetTray } from './tray';
+import { setAutostart } from './autostart';
+import { Updater } from './updater';
 
 const assetsRoot = app.isPackaged ? join(process.resourcesPath, 'assets') : join(app.getAppPath(), 'assets');
 const MAX_CRASH_RELOADS = 3;
@@ -17,7 +19,7 @@ async function main(): Promise<void> {
   const characters = listCharacters(assetsRoot);
   if (!characters.some((c) => c.id === settings.get().character)) settings.set({ character: characters[0]?.id ?? 'meo' });
   let bundle = loadCharacter(assetsRoot, settings.get().character);
-  session.defaultSession.setSpellCheckerEnabled(false); // MEO makes no network requests
+  session.defaultSession.setSpellCheckerEnabled(false); // would download dictionaries
   const win = createPetWindow(settings.get().alwaysOnTop);
   const controller = new PetController(win, bundle.manifest, settings);
   const naming = new NameWindow(() => {
@@ -30,8 +32,14 @@ async function main(): Promise<void> {
     const name = cleanName(raw);
     settings.set({ names: name ? { ...rest, [character]: name } : rest });
   });
+  const updater = new Updater(() => settings.get().checkUpdates, (state) => {
+    tray.refresh();
+    if (state.kind === 'available') controller.announce(`มีเวอร์ชัน ${state.version} แล้ว คลิกขวาที่ตัวฉันแล้วกด ⋮ นะ`);
+    if (state.kind === 'ready') controller.announce('โหลดเสร็จแล้ว คลิกขวาแล้วกด ⋮ เพื่อติดตั้งนะ', true);
+  });
   const icon = join(assetsRoot, 'icons', process.platform === 'win32' ? 'icon.ico' : 'tray.png');
-  const tray = new PetTray(icon, settings, controller, bundle.accessories, characters, () => naming.open());
+  const tray = new PetTray(icon, settings, controller, bundle.accessories, characters, () => naming.open(), updater);
+  setAutostart(settings.get().startWithComputer);
   registerPetIpc({ win, controller, bundle: () => bundle, characters, select: (character) => settings.set({ character }),
     wear: ({ slot, id }) => {
       if (id === null || bundle.accessories.some((a) => a.def.id === id && a.def.anchor === slot)) settings.set(slot === 'head' ? { hat: id } : { neck: id });
@@ -47,6 +55,7 @@ async function main(): Promise<void> {
         settings.set({ character: prev.character });
       }
     }
+    if (next.startWithComputer !== prev.startWithComputer) setAutostart(next.startWithComputer);
     if (next.visible !== prev.visible) {
       if (next.visible) win.showInactive();
       else win.hide();
@@ -70,6 +79,7 @@ async function main(): Promise<void> {
     controller.callToCursor();
   });
   app.on('before-quit', () => {
+    updater.dispose();
     controller.dispose();
     settings.flush();
   });

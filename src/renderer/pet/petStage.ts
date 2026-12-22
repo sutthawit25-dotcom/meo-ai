@@ -12,6 +12,7 @@ const HIT_RADIUS = 2;
 const MIN_SLEEP_MS = 12;
 const FX_FRAME_MS = 55;
 const DIP_MS = 65;
+const FOOD_TOP = 6; // rows of a food picture above the bowl, see tools/sprites/foods.py
 
 /** Draws the cat. Renders at display rate only while something moves; otherwise sleeps until the next frame is due. */
 export class PetStage {
@@ -19,6 +20,7 @@ export class PetStage {
   private readonly body = new Container();
   private readonly sprite = new Sprite();
   private readonly outfit = { head: new Sprite(), neck: new Sprite() };
+  private readonly food = new Sprite();
   private readonly shadow = new Graphics();
   private readonly fx: FxLayer;
   private readonly player: AnimationPlayer;
@@ -45,7 +47,7 @@ export class PetStage {
     this.fx = new FxLayer(sheets);
     this.player = new AnimationPlayer(bundle.manifest);
     this.sprite.pivot.set(bundle.manifest.origin.x, bundle.manifest.origin.y);
-    this.body.addChild(this.sprite, this.outfit.neck, this.outfit.head);
+    this.body.addChild(this.sprite, this.food, this.outfit.neck, this.outfit.head);
     this.cat.addChild(this.shadow, this.body, this.fx.view);
     app.stage.addChild(this.cat);
     this.setLayout(layout);
@@ -160,6 +162,7 @@ export class PetStage {
     this.poseBody();
 
     const anchors = def.anchors[ref.frame]!;
+    this.drawFood(ref.animation);
     this.drawOutfit(ref.animation, anchors);
     this.drawShadow(ref);
     const dir = this.view.facing === 'right' ? 1 : -1;
@@ -195,6 +198,16 @@ export class PetStage {
     this.body.skew.x = 0;
     this.body.rotation = swing;
     this.body.position.set(gx - (c * gx - s * gy), gy - (s * gx + c * gy));
+  }
+
+  /** Covers the kibble drawn in the bowl with what was actually served. */
+  private drawFood(animation: string): void {
+    const { food } = this.view;
+    this.food.visible = animation === 'eating' && food !== null;
+    if (!food || !this.food.visible) return;
+    const { origin, bowl } = this.bundle.manifest;
+    this.food.texture = this.sheets.foods.get(food)!;
+    this.food.position.set(bowl.x - origin.x, bowl.y - FOOD_TOP - origin.y);
   }
 
   private drawOutfit(animation: string, anchors: { head: [number, number]; neck: [number, number] }): void {

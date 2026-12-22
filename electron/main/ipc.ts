@@ -1,7 +1,7 @@
 import { ipcMain, type BrowserWindow, type IpcMainEvent, type IpcMainInvokeEvent } from 'electron';
 import { z } from 'zod';
 import type { CharacterBundle, CharacterInfo } from '@shared/character';
-import { actionSchema, dragSchema, IPC, wearSchema, type Wear, type PetInit } from '@shared/ipc';
+import { actionSchema, dragSchema, foodSchema, IPC, wearSchema, type Wear, type PetInit } from '@shared/ipc';
 import type { PetController } from './petController';
 
 interface Deps { win: BrowserWindow; controller: PetController; bundle: () => CharacterBundle; characters: CharacterInfo[]; select: (id: string) => void; wear: (choice: Wear) => void; askName: () => void; openMenu: () => void }
@@ -25,6 +25,7 @@ export function registerPetIpc({ win, controller, bundle, characters, select, we
   on(IPC.frame, z.undefined(), () => controller.tick());
   on(IPC.interactive, z.boolean(), (v) => controller.setInteractive(v));
   on(IPC.action, actionSchema, (a) => controller.act(a));
+  on(IPC.feed, foodSchema, (food) => controller.feed(food));
   on(IPC.drag, dragSchema, (p) => (p === 'start' ? controller.startDrag() : controller.endDrag()));
   on(IPC.select, z.enum(characters.map((c) => c.id)), select);
   on(IPC.wear, wearSchema, wear);

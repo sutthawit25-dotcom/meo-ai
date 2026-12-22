@@ -1,5 +1,5 @@
 import type { Wear } from '@shared/ipc';
-import { cleanName } from '@shared/settings';
+import { careSchema, cleanName, type CareState } from '@shared/settings';
 import { z } from 'zod';
 import '../pet/api';
 import { loadBundle, loadCharacterList, WebHost } from './webHost';
@@ -8,10 +8,15 @@ const $ = <T extends HTMLElement>(id: string): T => document.getElementById(id) 
 const status = $('status');
 const KEY = 'meo-cat';
 const NAMES = 'meo-names';
+const CARE = 'meo-care';
 const SLOTS = { head: 'meo-hat', neck: 'meo-neck' } as const;
 
 const remembered = (key: string): string | null => { try { return localStorage.getItem(key); } catch { return null; } };
 const remember = (key: string, value: string): void => { try { localStorage.setItem(key, value); } catch { /* private mode: just forget */ } };
+
+const savedCare = (): Record<string, CareState> => {
+  try { return z.record(z.string(), careSchema).parse(JSON.parse(remembered(CARE) ?? '{}')); } catch { return {}; }
+};
 
 async function start(): Promise<void> {
   const base = new URL('./', location.href).href;
@@ -63,7 +68,10 @@ async function start(): Promise<void> {
 
   const frame = $<HTMLIFrameElement>('pet');
   const touch = matchMedia('(pointer: coarse)').matches;
-  const host = new WebHost(frame, bundle, cats, (id) => void choose(id), () => $<HTMLInputElement>('name').focus(), (choice) => wear(choice), innerWidth < 640 ? 1.5 : 2, () => innerHeight - 12, touch);
+  const host = new WebHost(frame, bundle, cats, (id) => void choose(id), () => $<HTMLInputElement>('name').focus(), (choice) => wear(choice), innerWidth < 640 ? 1.5 : 2, () => innerHeight - 12, touch, savedCare());
+  const keepCare = (): void => remember(CARE, JSON.stringify(host.careOfAll()));
+  setInterval(keepCare, 30_000);
+  addEventListener('pagehide', keepCare);
   try { host.names = z.record(z.string(), z.string()).parse(JSON.parse(remembered(NAMES) ?? '{}')); } catch { /* start without names */ }
   $('naming').addEventListener('submit', (e) => {
     e.preventDefault();

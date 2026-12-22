@@ -1,6 +1,7 @@
 import type { Facing, PetView, UserAction, Vec, Rect } from '@shared/pet';
 import { Priority } from '@shared/pet';
-import { AUTONOMOUS_ACTIVITIES, callTo, USER_ACTIVITIES, type Activity, type Step } from './activities';
+import type { FoodId } from '@shared/foods';
+import { announce, AUTONOMOUS_ACTIVITIES, callTo, feed, USER_ACTIVITIES, type Activity, type Step } from './activities';
 import { clampTo, pickTarget } from './roam';
 import { ActivityScheduler, between, pick, type Random } from './scheduler';
 
@@ -13,6 +14,10 @@ export interface BrainWorld {
   canSpeak(): boolean;
   /** Fills {name} in what the cat says. */
   name(): string;
+  /** Something the cat needs now; asked for whenever it is free to choose. */
+  need?(): Activity | null;
+  /** Makes an activity more or less likely, e.g. when tired. */
+  weigh?(activity: Activity): number;
 }
 
 interface Running { activity: Activity; index: number; endsAt: number; target: Vec | null }
@@ -45,7 +50,7 @@ export class PetBrain {
   ) {
     this.scheduler = new ActivityScheduler(AUTONOMOUS_ACTIVITIES, rng);
     this.lastTick = now;
-    this.current = { state: 'IDLE', animation: 'idle', facing: 'right', fx: null, say: null, moving: false, paused: false, seq: 0 };
+    this.current = { state: 'IDLE', animation: 'idle', facing: 'right', fx: null, say: null, food: null, moving: false, paused: false, seq: 0 };
     this.run = this.begin(USER_ACTIVITIES.greet, now);
   }
 
@@ -74,6 +79,8 @@ export class PetBrain {
     return this.request(USER_ACTIVITIES[action], now);
   }
 
+  feed(food: FoodId, favourite: boolean, full: boolean, now: number): boolean { return this.request(feed(food, favourite, full), now); }
+  announce(text: string, asked: boolean, now: number): boolean { return this.request(announce(text, asked), now); }
   /** Reacts to being given a name. */
   named(now: number): boolean { return this.request(USER_ACTIVITIES.named, now); }
   greet(now: number): boolean { return this.request(USER_ACTIVITIES.greet, now); }
@@ -155,7 +162,8 @@ export class PetBrain {
       if (this.enter(activity, index, activity.steps[index]!, now)) return;
     }
     this.scheduler.finished(activity.id, now);
-    const next = this.scheduler.next(now, (a) => this.world.canMove() || !a.steps.some((s) => s.kind === 'move'));
+    const next = this.world.need?.()
+      ?? this.scheduler.next(now, (a) => this.world.canMove() || !a.steps.some((s) => s.kind === 'move'), (a) => this.world.weigh?.(a) ?? 1);
     this.begin(next, now);
   }
 
@@ -164,7 +172,7 @@ export class PetBrain {
     if (step.kind === 'anim') {
       this.run = { activity, index, endsAt: now + between(this.rng, step.ms), target: null };
       const say = step.say && this.world.canSpeak() ? (pick(this.rng, step.say)?.replaceAll('{name}', this.world.name()) ?? null) : null;
-      this.update({ state: step.state, animation: step.animation, fx: step.fx ?? null, say, moving: false });
+      this.update({ state: step.state, animation: step.animation, fx: step.fx ?? null, say, food: step.food ?? null, moving: false });
       return true;
     }
     if (!this.world.canMove()) return false;
@@ -185,7 +193,7 @@ export class PetBrain {
   }
 
   private update(patch: Partial<PetView>): void {
-    this.current = { ...this.current, ...patch, seq: this.current.seq + 1 };
+    this.current = { ...this.current, food: null, ...patch, seq: this.current.seq + 1 };
     this.onChange(this.current);
   }
 }

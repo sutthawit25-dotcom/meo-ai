@@ -1,12 +1,13 @@
 import type { CharacterBundle } from '@shared/character';
-import type { PetState, UserAction } from '@shared/pet';
+import { Meters } from './Meters';
+import type { CareView, PetState, UserAction } from '@shared/pet';
 
-interface Props { name: string; onName: () => void; bundle: CharacterBundle; state: PetState; onAction: (a: UserAction) => void; onPickCat: () => void; onDress: () => void; onMore: () => void }
+interface Props { care: CareView; onFood: () => void; name: string; onName: () => void; bundle: CharacterBundle; state: PetState; onAction: (a: UserAction) => void; onPickCat: () => void; onDress: () => void; onMore: () => void }
 
-export function QuickActions({ name, onName, bundle, state, onAction, onPickCat, onDress, onMore }: Props) {
+export function QuickActions({ care, onFood, name, onName, bundle, state, onAction, onPickCat, onDress, onMore }: Props) {
   const asleep = state === 'SLEEPING';
   const hat = bundle.accessories.find((a) => a.def.anchor === 'head');
-  const items: { action: UserAction; label: string; icon: string }[] = [
+  const items: { action: UserAction | 'feed'; label: string; icon: string }[] = [
     { action: 'pet', label: 'ลูบ', icon: 'heart' },
     { action: 'feed', label: 'อาหาร', icon: 'fish' },
     { action: 'play', label: 'เล่น', icon: 'yarn' },
@@ -15,11 +16,12 @@ export function QuickActions({ name, onName, bundle, state, onAction, onPickCat,
   return (
     <div data-hit className="flex flex-col items-center gap-[7px] p-1">
       <button type="button" title="ตั้งชื่อแมว" onClick={onName} className="pixel-box max-w-[220px] cursor-pointer truncate px-3 py-0.5 text-[12px] leading-snug font-medium">{name} ✎</button>
+      <Meters care={care} bundle={bundle} />
       <div className="flex flex-wrap justify-center gap-[9px]">
       {items.map(({ action, label, icon }) => {
         const file = bundle.manifest.fx[icon]?.file;
         return (
-          <button key={action} type="button" onClick={() => onAction(action)} className="pixel-box flex h-11 w-8 cursor-pointer flex-col items-center justify-center gap-0.5 text-[10px] leading-none font-medium">
+          <button key={action} type="button" onClick={() => (action === 'feed' ? onFood() : onAction(action))} className="pixel-box flex h-11 w-8 cursor-pointer flex-col items-center justify-center gap-0.5 text-[10px] leading-none font-medium">
             {file && <img src={bundle.images[file]} alt="" draggable={false} className="pixel-img h-5 max-w-8 object-contain" />}
             {label}
           </button>

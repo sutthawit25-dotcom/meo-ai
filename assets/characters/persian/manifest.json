@@ -15,6 +15,10 @@
   "x": 44,
   "y": 37
  },
+ "bowl": {
+  "x": 33,
+  "y": 62
+ },
  "facing": "right",
  "animations": {
   "idle": {

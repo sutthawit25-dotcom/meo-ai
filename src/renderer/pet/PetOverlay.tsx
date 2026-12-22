@@ -5,6 +5,7 @@ import { PetStage } from './petStage';
 import { QuickActions } from './QuickActions';
 import { SpeechBubble } from './SpeechBubble';
 import { Wardrobe } from './Wardrobe';
+import { FoodPicker } from './FoodPicker';
 import { CatPicker } from './CatPicker';
 import { petApi } from './api';
 import { usePointer } from './usePointer';
@@ -46,7 +47,7 @@ export function PetOverlay({ init }: { init: PetInit }) {
     };
   }, [api, init]);
 
-  const [panel, setPanel] = useState<'actions' | 'cats' | 'wardrobe'>('actions');
+  const [panel, setPanel] = useState<'actions' | 'foods' | 'cats' | 'wardrobe'>('actions');
   const show = (next: typeof panel): void => { setPanel(next); setMenu(Date.now()); };
   const toggleMenu = useCallback(() => { setPanel('actions'); setMenu((m) => (m ? 0 : Date.now())); }, []);
   usePointer({ api, stage, host, onMenu: toggleMenu });
@@ -76,7 +77,9 @@ export function PetOverlay({ init }: { init: PetInit }) {
             ? <CatPicker characters={init.characters} current={init.bundle.manifest.id} onPick={(id) => { setMenu(0); api.selectCharacter(id); }} />
             : panel === 'wardrobe'
               ? <Wardrobe accessories={init.bundle.accessories} hat={layout.hat} neck={layout.neck} onWear={(choice) => { setMenu(Date.now()); api.wear(choice); }} />
-            : <QuickActions name={layout.name} onName={() => { setMenu(0); api.askName(); }} bundle={init.bundle} state={view.state} onAction={act} onPickCat={() => show('cats')} onDress={() => show('wardrobe')} onMore={() => { setMenu(0); api.openMenu(); }} />}</div>
+            : panel === 'foods'
+              ? <FoodPicker bundle={init.bundle} onFeed={(food) => { setMenu(0); api.feed(food); }} />
+            : <QuickActions care={layout.care} onFood={() => show('foods')} name={layout.name} onName={() => { setMenu(0); api.askName(); }} bundle={init.bundle} state={view.state} onAction={act} onPickCat={() => show('cats')} onDress={() => show('wardrobe')} onMore={() => { setMenu(0); api.openMenu(); }} />}</div>
         ) : view.say ? <SpeechBubble text={view.say} /> : null}
       </div>
     </div>

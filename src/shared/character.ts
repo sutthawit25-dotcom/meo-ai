@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import type { FoodId } from './foods';
 
 /** Schema of assets/characters/<id>/manifest.json. New characters only need to satisfy this. */
 const point = z.object({ x: z.number(), y: z.number() });
@@ -53,6 +54,8 @@ export const characterManifestSchema = z
     origin: point,
     /** Where a dragging cursor holds the character inside a frame. */
     grab: point,
+    /** Top left of the food bowl in 'eating', where it stands still. */
+    bowl: point,
     facing: z.enum(['left', 'right']),
     animations: z.record(z.string(), animation),
     /** Short in-between frames played when switching animations. '*' matches anything. */
@@ -100,4 +103,6 @@ export interface CharacterBundle {
   /** Relative file name -> data URL. */
   images: Record<string, string>;
   accessories: { def: Accessory; image: string }[];
+  /** Pictures of each food: inside the bowl, and for menus. */
+  foods: Record<FoodId, { bowl: string; icon: string }>;
 }

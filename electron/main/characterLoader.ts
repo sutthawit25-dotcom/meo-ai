@@ -1,6 +1,7 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { accessorySchema, characterManifestSchema, type Accessory, type CharacterBundle, type CharacterInfo } from '@shared/character';
+import { FOOD_IDS, foodFiles } from '@shared/foods';
 
 const dataUrl = (file: string): string => `data:image/png;base64,${readFileSync(file).toString('base64')}`;
 const json = (file: string): unknown => JSON.parse(readFileSync(file, 'utf8'));
@@ -47,5 +48,9 @@ export function loadCharacter(assetsRoot: string, id: string): CharacterBundle {
   const manifest = characterManifestSchema.parse(json(join(dir, 'manifest.json')));
   const files = new Set([manifest.icon, ...Object.values(manifest.animations).map((a) => a.sheet), ...Object.values(manifest.fx).map((f) => f.file)]);
   const images = Object.fromEntries([...files].map((f) => [f, dataUrl(join(dir, f))]));
-  return { manifest, images, accessories: loadAccessories(join(assetsRoot, 'accessories')) };
+  const foods = Object.fromEntries(FOOD_IDS.map((food) => {
+    const { bowl, icon } = foodFiles(food);
+    return [food, { bowl: dataUrl(join(assetsRoot, bowl)), icon: dataUrl(join(assetsRoot, icon)) }];
+  })) as CharacterBundle['foods'];
+  return { manifest, images, foods, accessories: loadAccessories(join(assetsRoot, 'accessories')) };
 }
