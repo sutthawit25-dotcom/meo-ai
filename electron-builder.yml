@@ -10,6 +10,7 @@ extraResources:
   - { from: assets, to: assets }
 electronLanguages: [en-US, th]
 win:
+  extraResources: [{ from: native/foreground.node, to: native/foreground.node }]
   icon: assets/icons/icon.ico
   target: [{ target: nsis, arch: [x64] }]
   artifactName: MEO-AI-Setup-${version}.${ext}

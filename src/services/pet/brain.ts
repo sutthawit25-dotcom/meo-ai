@@ -14,6 +14,8 @@ export interface BrainWorld {
   canSpeak(): boolean;
   /** Fills {name} in what the cat says. */
   name(): string;
+  /** Where the owner's cursor is, for a cat that wants company. */
+  owner?(): Vec | null;
   /** Something the cat needs now; asked for whenever it is free to choose. */
   need?(): Activity | null;
   /** Makes an activity more or less likely, e.g. when tired. */
@@ -163,8 +165,13 @@ export class PetBrain {
     }
     this.scheduler.finished(activity.id, now);
     const next = this.world.need?.()
-      ?? this.scheduler.next(now, (a) => this.world.canMove() || !a.steps.some((s) => s.kind === 'move'), (a) => this.world.weigh?.(a) ?? 1);
+      ?? this.scheduler.next(now, (a) => this.possible(a), (a) => this.world.weigh?.(a) ?? 1);
     this.begin(next, now);
+  }
+
+  private possible(activity: Activity): boolean {
+    if (!this.world.canMove() && activity.steps.some((s) => s.kind === 'move')) return false;
+    return !activity.steps.some((s) => s.kind === 'move' && s.to === 'owner') || Boolean(this.world.owner?.());
   }
 
   /** Returns false when the step has nothing to do and should be skipped. */
@@ -177,7 +184,9 @@ export class PetBrain {
     }
     if (!this.world.canMove()) return false;
     const area = this.world.area(this.pos);
-    const target = step.to ? clampTo(step.to, area) : pickTarget(this.pos, area, step.distance, step.vertical ?? 0, this.rng);
+    const to = step.to === 'owner' ? this.world.owner?.() : step.to;
+    if (step.to === 'owner' && !to) return false;
+    const target = to ? clampTo(to, area) : pickTarget(this.pos, area, step.distance, step.vertical ?? 0, this.rng);
     const dx = target.x - this.pos.x;
     const dy = target.y - this.pos.y;
     if (Math.hypot(dx, dy) < 12) return false;

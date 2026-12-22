@@ -12,7 +12,7 @@ export type Priority = (typeof Priority)[keyof typeof Priority];
 
 export const MOOD_LABEL = { happy: 'อารมณ์ดี', calm: 'สบายๆ', hungry: 'หิวแล้ว', sleepy: 'ง่วงนอน', bored: 'เบื่อๆ' } as const;
 export type Mood = keyof typeof MOOD_LABEL;
-export interface CareView { food: number; energy: number; fun: number; mood: Mood }
+export interface CareView { food: number; energy: number; fun: number; mood: Mood; bond: { level: number; label: string; progress: number } }
 
 export type Facing = 'left' | 'right';
 export type FxName = 'zzz' | 'heart' | 'question' | 'exclaim' | 'note' | 'sparkle' | 'thought' | 'bug';

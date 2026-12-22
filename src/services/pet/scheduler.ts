@@ -14,7 +14,7 @@ export class ActivityScheduler {
   }
 
   next(now: number, allowed: (a: Activity) => boolean = () => true, weigh: (a: Activity) => number = () => 1): Activity {
-    const usable = this.activities.filter(allowed);
+    const usable = this.activities.filter((a) => allowed(a) && weigh(a) > 0);
     const pool = usable.length > 0 ? usable : this.activities.slice(0, 1);
     let ready = pool.filter((a) => a.id !== this.last && now >= (this.readyAt.get(a.id) ?? 0));
     if (ready.length === 0) {

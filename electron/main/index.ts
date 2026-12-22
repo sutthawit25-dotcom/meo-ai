@@ -8,6 +8,7 @@ import { NameWindow } from './nameWindow';
 import { createPetWindow, loadPage } from './petWindow';
 import { SettingsStore } from './settingsStore';
 import { PetTray } from './tray';
+import { FullscreenWatcher } from './fullscreen';
 import { setAutostart } from './autostart';
 import { Updater } from './updater';
 
@@ -38,12 +39,14 @@ async function main(): Promise<void> {
     if (state.kind === 'ready') controller.announce('โหลดเสร็จแล้ว คลิกขวาแล้วกด ⋮ เพื่อติดตั้งนะ', true);
   });
   const icon = join(assetsRoot, 'icons', process.platform === 'win32' ? 'icon.ico' : 'tray.png');
-  const tray = new PetTray(icon, settings, controller, bundle.accessories, characters, () => naming.open(), updater);
+  const tray = new PetTray(icon, settings, controller, () => naming.open(), updater);
   setAutostart(settings.get().startWithComputer);
   registerPetIpc({ win, controller, bundle: () => bundle, characters, select: (character) => settings.set({ character }),
     wear: ({ slot, id }) => {
       if (id === null || bundle.accessories.some((a) => a.def.id === id && a.def.anchor === slot)) settings.set(slot === 'head' ? { hat: id } : { neck: id });
     }, askName: () => naming.open(), openMenu: () => tray.popup() });
+
+  const fullscreen = new FullscreenWatcher(win, join(app.isPackaged ? process.resourcesPath : app.getAppPath(), 'native/foreground.node'), (active) => controller.setAside(active));
 
   settings.onChange((next, prev) => {
     if (next.character !== prev.character) {
@@ -56,10 +59,7 @@ async function main(): Promise<void> {
       }
     }
     if (next.startWithComputer !== prev.startWithComputer) setAutostart(next.startWithComputer);
-    if (next.visible !== prev.visible) {
-      if (next.visible) win.showInactive();
-      else win.hide();
-    }
+    if (next.hideInFullscreen !== prev.hideInFullscreen) fullscreen.setEnabled(next.hideInFullscreen);
     if (next.alwaysOnTop !== prev.alwaysOnTop) win.setAlwaysOnTop(next.alwaysOnTop);
   });
 
@@ -79,6 +79,7 @@ async function main(): Promise<void> {
     controller.callToCursor();
   });
   app.on('before-quit', () => {
+    fullscreen.dispose();
     updater.dispose();
     controller.dispose();
     settings.flush();
@@ -86,7 +87,8 @@ async function main(): Promise<void> {
 
   await loadPage(win, 'pet');
   controller.start();
-  if (settings.get().visible) win.showInactive();
+  controller.applyVisibility();
+  fullscreen.setEnabled(settings.get().hideInFullscreen);
 }
 
 app.commandLine.appendSwitch('disable-component-update'); // no background downloads

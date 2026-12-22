@@ -6,7 +6,7 @@ type Range = readonly [min: number, max: number];
 
 export type Step =
   | { kind: 'anim'; state: PetState; animation: string; ms: Range; fx?: FxName; say?: readonly string[]; food?: FoodId }
-  | { kind: 'move'; state: PetState; gait: 'walk' | 'run'; distance: Range; vertical?: number; to?: Vec; fx?: FxName };
+  | { kind: 'move'; state: PetState; gait: 'walk' | 'run'; distance: Range; vertical?: number; to?: Vec | 'owner'; fx?: FxName };
 
 export interface Activity {
   id: string;
@@ -59,6 +59,11 @@ export const AUTONOMOUS_ACTIVITIES: readonly Activity[] = [
     walk([120, 360], 0.5, 'EXPLORING'), anim('CURIOUS', 'listening', [1500, 2600]),
     walk([120, 360], 0.2, 'EXPLORING'),
   ] },
+  { id: 'visit', priority: Priority.AUTONOMOUS, weight: 14, cooldownMs: 240 * SEC, steps: [
+    { kind: 'move', state: 'WALKING', gait: 'walk', distance: [0, 0], to: 'owner' },
+    anim('HAPPY', 'happy', [2200, 2800], { fx: 'heart', say: ['มาหาแล้ว~', 'ทำอะไรอยู่เหรอ?', '{name} คิดถึงเลยมาหา', 'ขออยู่ข้างๆ นะ'] }),
+    anim('SITTING', 'sit', [6000, 12000]),
+  ] },
   { id: 'nap', priority: Priority.AUTONOMOUS, weight: 6, cooldownMs: 240 * SEC, steps: [
     anim('SITTING', 'sit', [2000, 4000]), anim('SLEEPING', 'sleep', [25000, 60000], { fx: 'zzz' }),
     anim('IDLE', 'stretch', [1500, 1500]), walk([80, 240]),
@@ -101,6 +106,9 @@ export const NEED_ACTIVITIES = {
   bored: need('need_play', [anim('CURIOUS', 'curious', [2800, 3400], { say: ['เบื่อจัง เล่นกันไหม?', '{name} อยากเล่นไหมพรม'] }), anim('SITTING', 'sit', [3000, 5000])]),
   sleepy: need('need_sleep', [anim('IDLE', 'yawn', [2150, 2150]), anim('SITTING', 'sit', [900, 1500]), anim('SLEEPING', 'sleep', [90_000, 140_000], { fx: 'zzz' }), anim('IDLE', 'stretch', [1500, 1500])]),
 } as const;
+
+/** Friendship reached a new level. */
+export const closer = (label: string): Activity => need('closer', [anim('HAPPY', 'excited', [3200, 3800], { fx: 'sparkle', say: [`ตอนนี้เรา${label}แล้วนะ!`] }), anim('SITTING', 'sit', [2000, 3000])]);
 
 /** A short message from the app itself. `asked`: the owner is waiting for it, so it may wake the cat. */
 export const announce = (text: string, asked: boolean): Activity => ({ id: 'announce', priority: asked ? Priority.USER : Priority.ASSISTANT, weight: 0, cooldownMs: 0, steps: [anim('TALKING', 'talking', [6000, 6000], { say: [text] })] });

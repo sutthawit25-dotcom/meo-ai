@@ -2,7 +2,7 @@ import { z } from 'zod';
 
 const level = z.number().min(0).max(100);
 /** 0 = needs it badly, 100 = could not be better. `at` is wall-clock time of the last update. */
-export const careSchema = z.object({ food: level, energy: level, fun: level, at: z.number() });
+export const careSchema = z.object({ food: level, energy: level, fun: level, at: z.number(), /** Friendship points; saves from 0.7 have none. */ bond: z.number().min(0).default(0) });
 export type CareState = z.infer<typeof careSchema>;
 
 export const PET_SCALES = [1, 1.5, 2, 3, 4] as const;
@@ -32,6 +32,7 @@ export const settingsSchema = z.object({
   /** true = the whole pet ignores the mouse, even its body. */
   clickThrough: z.boolean().default(false),
   speech: z.boolean().default(true),
+  hideInFullscreen: z.boolean().default(true),
   startWithComputer: z.boolean().default(false),
   checkUpdates: z.boolean().default(true),
   roam: z.enum(['bottom', 'full']).default('bottom'),

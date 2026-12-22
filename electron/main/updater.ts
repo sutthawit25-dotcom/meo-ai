@@ -17,6 +17,7 @@ const EVERY_MS = 6 * 3_600_000;
  */
 export class Updater {
   state: UpdateState = { kind: 'idle' };
+  private quiet = false;
   private readonly timers: NodeJS.Timeout[] = [];
 
   constructor(private readonly allowed: () => boolean, private readonly onState: (state: UpdateState) => void) {
@@ -44,7 +45,9 @@ export class Updater {
     return app.isPackaged ? process.platform === 'win32' : existsSync(join(app.getAppPath(), 'dev-app-update.yml'));
   }
 
-  async check(): Promise<void> {
+  /** `quiet`: nobody asked, so being offline is not worth a message. */
+  async check(quiet = false): Promise<void> {
+    this.quiet = quiet;
     if (!Updater.supported() || !['idle', 'latest', 'failed', 'available'].includes(this.state.kind)) return;
     this.set({ kind: 'checking' });
     // Failures arrive through the 'error' event as well.
@@ -64,10 +67,12 @@ export class Updater {
 
   dispose(): void { this.timers.forEach((t) => clearTimeout(t)); }
 
-  private readonly auto = (): void => { if (this.allowed()) void this.check(); };
+  private readonly auto = (): void => { if (this.allowed()) void this.check(true); };
 
-  private set(state: UpdateState): void {
-    if (state.kind === 'failed' && this.state.kind === 'failed') return;
+  private set(next: UpdateState): void {
+    const state: UpdateState = next.kind === 'failed' && this.quiet && this.state.kind === 'checking' ? { kind: 'idle' } : next;
+    if (state.kind === this.state.kind && (state.kind === 'failed' || state.kind === 'idle')) return;
+    if (next.kind === 'failed' && this.state.kind === 'idle') return; // the same failure, reported twice
     this.state = state;
     this.onState(state);
   }

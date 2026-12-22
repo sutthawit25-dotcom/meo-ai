@@ -24,6 +24,8 @@ export class PetController {
   private interactive = false;
   private dragging = false;
   private suspended = false;
+  /** Out of the way while something fills the screen. */
+  private aside = false;
   private cursorInside = false;
   private layoutKey = '';
   private boundsKey = '';
@@ -37,6 +39,7 @@ export class PetController {
       canMove: () => !this.settings.get().locked,
       canSpeak: () => this.settings.get().speech,
       name: () => this.name(),
+      owner: () => this.ownerNearby(),
       need: () => this.care.need(Date.now()),
       weigh: (activity) => this.care.weigh(activity),
     }, Date.now(), (view) => this.send(IPC.view, view));
@@ -48,7 +51,7 @@ export class PetController {
       if (next.scale !== prev.scale || next.roam !== prev.roam) this.keepOnScreen();
       if (next.clickThrough && !prev.clickThrough) this.setInteractive(false);
       this.applyWindow();
-      if (next.visible !== prev.visible) this.updateTimers();
+      if (next.visible !== prev.visible) this.applyVisibility();
     });
     for (const event of ['display-added', 'display-removed', 'display-metrics-changed'] as const) {
       screen.on(event as 'display-added', this.onDisplaysChanged);
@@ -71,12 +74,32 @@ export class PetController {
     this.saveCare();
   }
 
+  /** On screen right now: wanted by the owner, and nothing full screen in front. */
+  get shown(): boolean { return this.settings.get().visible && !this.aside; }
+
+  /** Hides or shows the window to match. */
+  setAside(aside: boolean): void {
+    if (aside === this.aside) return;
+    this.aside = aside;
+    if (aside) this.endDrag();
+    this.applyVisibility();
+  }
+
+  applyVisibility(): void {
+    if (this.win.isDestroyed()) return;
+    if (this.shown) {
+      this.applyWindow();
+      this.win.showInactive();
+    } else this.win.hide();
+    this.updateTimers();
+  }
+
   suspend(): void { this.suspended = true; this.endDrag(); this.updateTimers(); this.savePosition(); }
   resume(): void { this.suspended = false; this.keepOnScreen(); this.updateTimers(); }
 
   /** Driven by the overlay at display rate while moving, and by a slow timer otherwise. */
   tick = (): void => {
-    if (this.win.isDestroyed() || this.suspended || !this.settings.get().visible) return;
+    if (this.win.isDestroyed() || this.suspended || !this.shown) return;
     if (this.dragging) this.followCursor();
     else {
       this.brain.tick(Date.now());
@@ -97,13 +120,13 @@ export class PetController {
     const before = this.brain.activityId;
     if (!this.brain.act(action, Date.now())) return;
     if (action === 'pet' && before === 'user_pet') return; // one long stroke counts once
-    this.care.did(action);
+    this.care.did(action, Date.now());
     this.applyWindow();
   }
 
   feed(food: FoodId): void {
     if (!this.brain.feed(food, food === favouriteOf(this.manifest.id), this.care.full, Date.now())) return;
-    this.care.fed(food);
+    this.care.fed(food, Date.now());
     this.saveCare();
     this.applyWindow();
   }
@@ -177,6 +200,15 @@ export class PetController {
   private saveCare(): void {
     this.careSavedAt = Date.now();
     this.settings.set({ care: this.care.dump() });
+  }
+
+  /** Beside the cursor, on the cat's own display only. */
+  private ownerNearby(): Vec | null {
+    const c = screen.getCursorScreenPoint();
+    const here = screen.getDisplayNearestPoint(this.brain.position);
+    if (screen.getDisplayNearestPoint(c).id !== here.id) return null;
+    const side = this.brain.position.x < c.x ? -1 : 1; // stops short of the cursor instead of under it
+    return { x: c.x + side * this.sprite().halfWidth, y: this.brain.position.y };
   }
 
   private sprite(): { halfWidth: number; height: number } {
@@ -266,7 +298,7 @@ export class PetController {
 
   private updateTimers(): void {
     this.stopTimers();
-    if (this.suspended || !this.settings.get().visible) return;
+    if (this.suspended || !this.shown) return;
     this.tickTimer = setInterval(this.tick, IDLE_TICK_MS);
     this.cursorTimer = setInterval(this.pollCursor, CURSOR_POLL_MS);
   }

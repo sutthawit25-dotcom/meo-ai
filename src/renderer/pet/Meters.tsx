@@ -17,3 +17,14 @@ export function Meters({ care, bundle }: { care: CareView; bundle: CharacterBund
     </div>
   );
 }
+
+/** Friendship: the name of the level, and how far it is to the next one. */
+export function Bond({ bond, bundle }: { bond: CareView['bond']; bundle: CharacterBundle }) {
+  return (
+    <div title={bond.progress === 100 ? 'สนิทกันที่สุดแล้ว' : `อีก ${100 - bond.progress}% จะสนิทขึ้นอีกขั้น`} className="pixel-box flex items-center gap-1 px-2 text-[10px] leading-none font-medium">
+      <img src={bundle.images[bundle.manifest.fx['heart']!.file]} alt="ความสนิท" draggable={false} className="pixel-img w-3" />
+      {bond.label}
+      <span className="block h-1.5 w-6 bg-[#dccbb4]"><span className="block h-full bg-[#e8789a]" style={{ width: `${bond.progress}%` }} /></span>
+    </div>
+  );
+}

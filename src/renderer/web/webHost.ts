@@ -62,6 +62,7 @@ export class WebHost {
       canMove: () => true,
       canSpeak: () => true,
       name: () => this.name(),
+      owner: () => (this.cursor.x < 0 ? null : { x: this.cursor.x + (this.brain.position.x < this.cursor.x ? -48 : 48) * this.scale, y: this.brain.position.y }),
       need: () => this.care.need(Date.now()),
       weigh: (activity) => this.care.weigh(activity),
     }, performance.now(), (v) => this.views.forEach((fn) => fn(v)));
@@ -102,13 +103,13 @@ export class WebHost {
   private act(action: UserAction): void {
     const before = this.brain.activityId;
     if (!this.brain.act(action, performance.now()) || (action === 'pet' && before === 'user_pet')) return;
-    this.care.did(action);
+    this.care.did(action, Date.now());
     this.place();
   }
 
   private feed(food: FoodId): void {
     if (!this.brain.feed(food, food === favouriteOf(this.bundle.manifest.id), this.care.full, performance.now())) return;
-    this.care.fed(food);
+    this.care.fed(food, Date.now());
     this.place();
   }
 

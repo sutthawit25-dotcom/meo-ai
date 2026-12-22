@@ -1,7 +1,7 @@
 {
   "name": "meo-ai",
   "productName": "MEO AI",
-  "version": "0.7.0",
+  "version": "0.8.0",
   "description": "MEO AI – Your Little Desktop Cat",
   "author": "MEO AI",
   "private": true,
@@ -16,13 +16,11 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "sprites": "python3 tools/sprites/extract.py && python3 tools/sprites/build.py && python3 tools/sprites/extract_breeds.py && python3 tools/sprites/build_breeds.py && python3 tools/sprites/accessories.py && python3 tools/sprites/foods.py && python3 tools/sprites/check_legs.py",
+    "native": "python3 -m ziglang cc -target x86_64-windows-gnu -shared -Os -s native/foreground.c -o native/foreground.node -luser32",
     "dist:win": "npm run build && electron-builder --win --x64"
   },
   "engines": {
     "node": ">=22.12.0"
-  },
-  "dependencies": {
-    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@tailwindcss/vite": "^4.3.5",
@@ -40,6 +38,7 @@
     "tailwindcss": "^4.3.5",
     "typescript": "^7.1.2",
     "vite": "^8.4.5",
-    "vitest": "^5.1.2"
+    "vitest": "^5.1.2",
+    "zod": "^4.6.7"
   }
 }
