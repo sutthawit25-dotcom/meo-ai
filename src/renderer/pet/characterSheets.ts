@@ -32,8 +32,16 @@ export class CharacterSheets {
     const canvas = document.createElement('canvas');
     const ctx = canvas.getContext('2d', { willReadFrequently: true });
     if (!ctx) throw new Error('2D canvas unavailable');
+    // Fetch everything at once: over the network, one after another takes many seconds.
+    const load = async (key: string, src: string) => [key, await loadImage(src)] as const;
+    const [sheetImages, fxImages, outfitImages] = await Promise.all([
+      Promise.all(Object.values(manifest.animations).map((a) => load(a.sheet, images[a.sheet]!))),
+      Promise.all(Object.entries(manifest.fx).map(([name, f]) => load(name, images[f.file]!))),
+      Promise.all(bundle.accessories.map(({ def, image }) => load(def.id, image))),
+    ]);
+    const bySheet = new Map(sheetImages);
     for (const [name, a] of Object.entries(manifest.animations)) {
-      const img = await loadImage(images[a.sheet]!);
+      const img = bySheet.get(a.sheet)!;
       if (img.width !== fw * a.frames || img.height !== fh) {
         throw new Error(`${a.sheet} is ${img.width}x${img.height}, expected ${fw * a.frames}x${fh}`);
       }
@@ -55,10 +63,9 @@ export class CharacterSheets {
         alpha, sheetWidth: img.width, lift,
       });
     }
-    const fx = new Map<string, Texture>();
-    for (const [name, f] of Object.entries(manifest.fx)) fx.set(name, nearest(await loadImage(images[f.file]!)));
-    const accessories = new Map<string, Texture>();
-    for (const { def, image } of bundle.accessories) accessories.set(def.id, nearest(await loadImage(image)));
+    const textures = (list: (readonly [string, HTMLImageElement])[]) => new Map(list.map(([key, img]) => [key, nearest(img)]));
+    const fx = textures(fxImages);
+    const accessories = textures(outfitImages);
     return new CharacterSheets(bundle, sheets, fx, accessories);
   }
 
