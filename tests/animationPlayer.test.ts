@@ -12,6 +12,20 @@ describe('AnimationPlayer', () => {
     for (let i = 0; i < frames * 2; i++) expect(p.sample((i * 1000) / fps + 1)).toMatchObject({ animation: 'walk_right', frame: i % frames });
   });
 
+  it.each(['walk_right', 'run', 'walk_down'])('ties %s to the ground, not to the clock', (name) => {
+    const p = new AnimationPlayer(manifest);
+    const { stride, frames } = manifest.animations[name]!;
+    p.play(name, 0);
+    p.sample(1000);
+    p.travel = 0;
+    expect(p.sample(1001).frame).toBe(0);
+    expect(p.sample(3000).frame).toBe(0); // not moving: legs do not move either
+    p.travel = stride! / 2;
+    expect(p.sample(3001).frame).toBe(frames / 2);
+    p.travel = stride! * 3 + 0.01;
+    expect(p.sample(3002).frame).toBe(0);
+  });
+
   it('inserts bridge frames, e.g. turning around through the front view', () => {
     const p = new AnimationPlayer(manifest);
     p.play('walk_right', 0);

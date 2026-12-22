@@ -17,20 +17,35 @@ def capsule(XX, YY, a, b, ra, rb):
     return np.hypot(XX - a[0] - t * ex, YY - a[1] - t * ey) - (ra + (rb - ra) * t)
 
 
-def shape(XX, YY, hip, foot, bend, size, facing=1):
+class Leg:
+    """hip and foot in frame pixels. bend: how far the joints fold; pitch: 0 = flat paw, 1 = toes trailing; hind: joint order."""
+    def __init__(self, hip, foot, bend=0.0, pitch=0.0, hind=False): self.hip, self.foot, self.bend, self.pitch, self.hind = hip, foot, bend, pitch, hind
+
+
+def shape(XX, YY, leg, size, facing=1):
     """facing 1: paw points right (side view); 0: paw points at the viewer."""
-    hx, hy = hip; fx, fy = foot; r0, r1 = size
-    ankle = (fx, fy - 2.0); knee = ((hx + fx) / 2 + bend, (hy + fy) / 2 - .5)
-    d = np.minimum(capsule(XX, YY, hip, knee, r0, (r0 + r1) / 2 + .3), capsule(XX, YY, knee, ankle, (r0 + r1) / 2 + .3, r1))
-    paw = np.hypot((XX - fx - 1.1 * facing) / (r1 + 1.0), (YY - fy + .2) / (r1 - .6)) - 1
-    return ((d <= 0) | (paw <= 0)) & (YY <= round(fy) + 2)
+    (hx, hy), (fx, fy), r = leg.hip, leg.foot, size; a = leg.pitch * 1.15
+    ox, oy = 1.3 * facing, 2.0                                          # ankle -> middle of the paw, turned by the pitch
+    px, py = ox * np.cos(a) - oy * np.sin(a), ox * np.sin(a) * .6 + oy * np.cos(a)
+    ankle = (fx - px + 1.3 * facing, fy - py); side = 1 if leg.hind else -1
+    knee = (hx + (ankle[0] - hx) * .42 + side * leg.bend, hy + (ankle[1] - hy) * .45)
+    hock = (hx + (ankle[0] - hx) * .80 - side * leg.bend * .75, hy + (ankle[1] - hy) * .80)
+    r0, r1 = r; rs = (r0, r0 * .62 + r1 * .38, r1 + .25, r1)
+    d = np.full(XX.shape, 99.0)
+    for p, q, ra, rb in zip((leg.hip, knee, hock), (knee, hock, ankle), rs, rs[1:]): d = np.minimum(d, capsule(XX, YY, p, q, ra, rb))
+    cx, cy = ankle[0] + px, ankle[1] + py; u, v = XX - cx, YY - cy
+    ru, rv = u * np.cos(a) + v * np.sin(a), -u * np.sin(a) + v * np.cos(a)
+    paw = np.hypot(ru / (r1 + 1.0), rv / (r1 - .6)) - 1
+    m = (d <= 0) | (paw <= 0)
+    return m & (YY <= np.floor(fy + 2.5)) if leg.pitch < .25 else m & (YY <= np.floor(fy + 3.2))
 
 
 def darker(c, k): return (np.array(c, float) * [k, k, k, 1]).astype('uint8')
 
 
-def paint(px, m, hip, foot, thigh, sock, XX, YY, sock_len, facing=1):
+def paint(px, m, leg, thigh, sock, XX, YY, sock_len, facing=1):
     """Fur to sock with an uneven, two-tone border, a shaded back edge and toe marks."""
+    hip, foot = leg.hip, leg.foot
     mid = ((np.array(thigh, int) + np.array(sock, int)) // 2).astype('uint8')
     line = foot[1] - sock_len + ((XX.astype(int) * 7) % 3 == 0) * 1.0
     px[m & (YY < line - 1)] = thigh
@@ -39,6 +54,7 @@ def paint(px, m, hip, foot, thigh, sock, XX, YY, sock_len, facing=1):
     inner = nd.binary_erosion(m)
     rim = inner & ~nd.binary_erosion(inner) & (XX < foot[0] - 1 + (hip[0] - foot[0]) * np.clip((foot[1] - YY) / max(1, foot[1] - hip[1]), 0, 1)) & (YY > hip[1] + 4)
     px[rim] = (px[rim] * np.array([.88, .85, .84, 1])).astype('uint8')
+    if leg.pitch > .3: return                                           # no toe marks on a folded paw
     y = int(round(foot[1]))
     for x in ((int(round(foot[0] + 2.6)),) if facing else (int(round(foot[0] - 1.4)), int(round(foot[0] + 1.6)))):
         for yy in (y, y + 1):
@@ -46,20 +62,20 @@ def paint(px, m, hip, foot, thigh, sock, XX, YY, sock_len, facing=1):
 
 
 def compose(body, near, far, colours, sock_len, zone, facing=1, size=(7.2, 3.9)):
-    """body: torso without legs and without belly outline.  near/far: [(hip, foot, bend)].
+    """body: torso without legs and without belly outline.  near/far: [Leg] with the foreleg first.
     zone: row from which the silhouette may be redrawn (everything above keeps its original pixels)."""
     H, W = body.shape[:2]; YY, XX = np.mgrid[0:H, 0:W].astype(float)
     thigh, sock, fthigh, fsock = colours[:4]; front = colours[4] if len(colours) > 4 and facing else thigh   # some coats have pale forelegs
     out = np.zeros_like(body)
-    for hip, foot, bend in far:
-        m = shape(XX, YY, hip, foot, bend, (size[0] - 1.6, size[1] - .2), facing)
-        paint(out, m, hip, foot, fthigh, fsock, XX, YY, sock_len, facing)
+    for leg in far:
+        m = shape(XX, YY, leg, (size[0] - 1.6, size[1] - .2), facing)
+        paint(out, m, leg, fthigh, fsock, XX, YY, sock_len, facing)
         out[m & ~nd.binary_erosion(m)] = INK
-    torso = body[..., 3] > 0; legs = [shape(XX, YY, *l, size, facing) for l in near]
+    torso = body[..., 3] > 0; legs = [shape(XX, YY, l, size, facing) for l in near]
     union = torso.copy()
     for m in legs: union |= m
     soft = nd.binary_closing(np.pad(union, 6), DISK)[6:-6, 6:-6]
-    union |= soft & (YY >= zone + 2) & (YY < zone + 11)                 # round off the armpits
+    union |= soft & (YY >= zone + 2) & (YY < zone + 8)                 # round off the armpits
     holes, n = nd.label(~union & nd.binary_fill_holes(union))            # specks between crossing legs
     for i in range(1, n + 1):
         if (holes == i).sum() < 22: union |= holes == i
@@ -71,11 +87,14 @@ def compose(body, near, far, colours, sock_len, zone, facing=1, size=(7.2, 3.9))
     ink = (layer[..., :3].astype(int).sum(-1) < 150) & torso
     layer[ink & inside & (YY >= zone)] = thigh
     layer[ink & inside & (YY >= zone) & legs[0]] = front                          # old outline swallowed by a leg
-    for m, (hip, foot, bend), top in zip(legs, near, (front, thigh)):
-        paint(layer, m & (fill | (YY > foot[1] - sock_len - 1)), hip, foot, top, sock, XX, YY, sock_len, facing)
+    for m, leg, top in zip(legs, near, (front, thigh)):
+        paint(layer, m & (fill | (YY > leg.foot[1] - sock_len - 1)), leg, top, sock, XX, YY, sock_len, facing)
     if facing:                                                          # soft crease in front of the shoulder
         m = legs[0]; edge = m & ~np.roll(m, -1, 1) & inside & (YY >= zone + 1)
         layer[edge] = darker(front, .74)
+    if facing:                                                          # crossing legs stay two legs
+        cross = legs[0] & ~nd.binary_erosion(legs[0]) & nd.binary_dilation(legs[1]) & (YY >= zone + 7)
+        layer[cross] = INK
     layer[union & ~inside & ((YY >= zone) | ~torso)] = INK
     out[union] = layer[union]
     return out

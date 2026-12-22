@@ -17,6 +17,7 @@ interface Running { activity: Activity; index: number; endsAt: number; target: V
 
 const RAMP_S = 0.28; // time to reach full speed, and to slow down again
 const MIN_PACE = 0.22;
+const SET_OFF_MS = 130; // stands still while the overlay changes pose, so it never slides along sitting
 const MAX_STEP_MS = 100; // after a stall, never teleport further than one long frame
 
 /**
@@ -29,6 +30,8 @@ export class PetBrain {
   private lastTick: number;
   private dragging = false;
   private pace = 0;
+  private setOffAt = 0;
+  private origin: Vec = { x: 0, y: 0 };
   private current: PetView;
 
   constructor(
@@ -46,6 +49,10 @@ export class PetBrain {
 
   get view(): PetView { return this.current; }
   get position(): Vec { return { ...this.pos }; }
+  /** Ground covered since the current walk began, measured in the whole units the window really moves by. */
+  get travelled(): number {
+    return Math.hypot(Math.round(this.pos.x) - Math.round(this.origin.x), Math.round(this.pos.y) - Math.round(this.origin.y));
+  }
   get activityId(): string { return this.dragging ? 'user_drag' : this.run.activity.id; }
 
   /** Starts an activity unless something more important is running. */
@@ -111,6 +118,7 @@ export class PetBrain {
       if (now >= this.run.endsAt) this.advance(now);
       return;
     }
+    if (now < this.setOffAt) return;
     const dx = target.x - this.pos.x;
     const dy = target.y - this.pos.y;
     const left = Math.hypot(dx, dy);
@@ -162,7 +170,9 @@ export class PetBrain {
     const dy = target.y - this.pos.y;
     if (Math.hypot(dx, dy) < 12) return false;
     this.run = { activity, index, endsAt: Infinity, target };
+    this.setOffAt = now + SET_OFF_MS;
     this.pace = 0;
+    this.origin = { ...this.pos };
     const facing: Facing = Math.abs(dx) < 1 ? this.current.facing : dx < 0 ? 'left' : 'right';
     const vertical = Math.abs(dy) > Math.abs(dx) * 1.2;
     const animation = vertical ? (dy < 0 ? 'walk_up' : 'walk_down') : step.gait === 'run' ? 'run' : `walk_${facing}`;

@@ -13,6 +13,7 @@ const api: MeoPetApi = {
   onView: listen('pet:view'),
   onLayout: listen('pet:layout'),
   onCursor: listen('pet:cursor'),
+  onTravel: listen('pet:travel'),
   frame: () => ipcRenderer.send('pet:frame'),
   setInteractive: (on) => ipcRenderer.send('pet:interactive', on),
   action: (action) => ipcRenderer.send('pet:action', action),

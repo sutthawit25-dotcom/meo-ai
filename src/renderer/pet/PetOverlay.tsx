@@ -26,6 +26,7 @@ export function PetOverlay({ init }: { init: PetInit }) {
     let latestLayout = init.layout;
     const offView = api.onView((v) => { latestView = v; setView(v); created?.setView(v); });
     const offLayout = api.onLayout((l) => { latestLayout = l; setLayout(l); created?.setLayout(l); });
+    const offTravel = api.onTravel((d) => created?.setTravel(d));
     const onResize = (): void => created?.setLayout(latestLayout); // also fires when the display scaling changes
     window.addEventListener('resize', onResize);
     PetStage.create(host.current!, init.bundle, init.layout, init.view, api.frame, api.windowX).then((s) => {
@@ -39,6 +40,7 @@ export function PetOverlay({ init }: { init: PetInit }) {
       live = false;
       offView();
       offLayout();
+      offTravel();
       window.removeEventListener('resize', onResize);
       created?.destroy();
     };

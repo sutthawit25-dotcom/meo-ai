@@ -67,7 +67,10 @@ export class PetController {
   tick = (): void => {
     if (this.win.isDestroyed() || this.suspended || !this.settings.get().visible) return;
     if (this.dragging) this.followCursor();
-    else this.brain.tick(Date.now());
+    else {
+      this.brain.tick(Date.now());
+      if (this.brain.view.moving) this.send(IPC.travel, this.brain.travelled);
+    }
     this.applyWindow();
   };
 

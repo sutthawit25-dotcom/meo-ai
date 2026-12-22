@@ -23,6 +23,9 @@ export class AnimationPlayer {
     this.clip = this.full('idle');
   }
 
+  /** Ground covered in sprite pixels while walking; null when standing. Walk cycles follow the ground, not the clock. */
+  travel: number | null = null;
+
   get animation(): string { return this.name; }
 
   play(name: string, now: number): void {
@@ -52,6 +55,14 @@ export class AnimationPlayer {
       } else break;
     }
     const { frames, fps, loop, animation } = this.clip;
+    const { stride } = this.manifest.animations[animation]!;
+    if (stride !== undefined && this.travel !== null && loop) {
+      // The paw that touches the ground stays where it is, also while speeding up and slowing down.
+      const frame = Math.floor((this.travel / stride) * frames.length + 1e-6) % frames.length;
+      const sheets = this.manifest.animations[animation]!.blink;
+      const lids = this.lids(now);
+      return { animation: sheets && lids.state !== 'open' ? sheets[lids.state] : animation, frame, nextAt: now };
+    }
     const step = Math.max(0, Math.floor(((now - this.startedAt) * fps) / 1000 + 1e-6));
     const last = frames.length - 1;
     const index = loop ? step % frames.length : Math.min(step, last);

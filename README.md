@@ -4,11 +4,11 @@
 
 **เล่นในเบราว์เซอร์:** https://sutthawit25-dotcom.github.io/meo-ai/ · **ดาวน์โหลดสำหรับ Windows:** [Releases](https://github.com/sutthawit25-dotcom/meo-ai/releases/latest)
 
-**เวอร์ชัน 0.4.0 = PHASE 1 (Working Desktop Pet)** ทำงานออฟไลน์ทั้งหมด ยังไม่มี AI แชต ความจำ ค่าความหิว/ความสุข หรือเสียง สเปกเต็มอยู่ที่ [docs/SPEC.md](docs/SPEC.md)
+**เวอร์ชัน 0.5.0 = PHASE 1 (Working Desktop Pet)** ทำงานออฟไลน์ทั้งหมด ยังไม่มี AI แชต ความจำ ค่าความหิว/ความสุข หรือเสียง สเปกเต็มอยู่ที่ [docs/SPEC.md](docs/SPEC.md)
 
 ## ติดตั้ง
 
-1. เปิด `MEO-AI-Setup-0.4.0.exe` แล้วกด Next → Install
+1. เปิด `MEO-AI-Setup-0.5.0.exe` แล้วกด Next → Install
 2. ไฟล์ยังไม่ได้เซ็นใบรับรอง Windows SmartScreen อาจเตือน ให้กด **More info → Run anyway**
 3. แมวจะโผล่มุมขวาล่าง และมีไอคอนใน System Tray (อาจซ่อนอยู่หลังปุ่ม ^)
 

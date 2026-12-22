@@ -7,6 +7,7 @@ export const IPC = {
   view: 'pet:view',
   layout: 'pet:layout',
   cursor: 'pet:cursor',
+  travel: 'pet:travel',
   frame: 'pet:frame',
   interactive: 'pet:interactive',
   action: 'pet:action',
@@ -42,6 +43,8 @@ export interface MeoPetApi {
   onView(fn: (view: PetView) => void): () => void;
   onLayout(fn: (layout: OverlayLayout) => void): () => void;
   onCursor(fn: (p: { x: number; y: number } | null) => void): () => void;
+  /** Ground covered by the current walk, in screen units. Sent just before each move of the window. */
+  onTravel(fn: (distance: number) => void): () => void;
   frame(): void;
   setInteractive(on: boolean): void;
   action(action: z.infer<typeof actionSchema>): void;

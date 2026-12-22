@@ -36,6 +36,7 @@ export class WebHost {
   private readonly views = new Set<(v: PetView) => void>();
   private readonly layouts = new Set<(l: OverlayLayout) => void>();
   private readonly cursors = new Set<(p: Vec | null) => void>();
+  private readonly travels = new Set<(d: number) => void>();
   private readonly swaps = new Set<() => void>();
   private cursor: Vec = { x: -1, y: -1 };
   private dragging = false;
@@ -55,7 +56,7 @@ export class WebHost {
     const subscribe = <T>(set: Set<T>) => (fn: T) => { set.add(fn); return () => { set.delete(fn); }; };
     this.api = {
       init: () => Promise.resolve({ bundle: this.bundle, characters: this.characters, layout: this.layout(), view: this.brain.view }),
-      onView: subscribe(this.views), onLayout: subscribe(this.layouts), onCursor: subscribe(this.cursors),
+      onView: subscribe(this.views), onLayout: subscribe(this.layouts), onCursor: subscribe(this.cursors), onTravel: subscribe(this.travels),
       frame: () => this.tick(),
       setInteractive: (on) => { frame.style.pointerEvents = on || touch ? 'auto' : 'none'; },
       action: (a) => { this.brain.act(a, performance.now()); },
@@ -112,7 +113,10 @@ export class WebHost {
 
   private tick(): void {
     if (this.dragging) this.brain.moveTo(footFromGrab(this.bundle.manifest, this.scale, this.cursor, this.brain.view.facing));
-    else this.brain.tick(performance.now());
+    else {
+      this.brain.tick(performance.now());
+      if (this.brain.view.moving) this.travels.forEach((fn) => fn(this.brain.travelled));
+    }
     this.place();
   }
 

@@ -26,6 +26,7 @@ export class PetStage {
   private pending: { animation: string; at: number } | null = null;
   private lastFrameAt = 0;
   private lastX = 0;
+  private travel = 0;
   private shown: FrameRef = { animation: 'idle', frame: 0 };
   private mirrored = false;
   private pixel = 1;
@@ -73,8 +74,12 @@ export class PetStage {
     this.wake();
   }
 
+  /** Distance walked in screen units. */
+  setTravel(distance: number): void { this.travel = distance; }
+
   setView(view: PetView): void {
     const now = performance.now();
+    if (view.seq !== this.view.seq) this.travel = 0;
     this.view = view;
     if (view.animation === this.player.animation) {
       this.pending = null;
@@ -127,6 +132,7 @@ export class PetStage {
       this.soft.release();
     }
     this.moveBody(dt);
+    this.player.travel = this.view.moving && this.view.state !== 'DRAGGED' ? this.travel / this.pixel : null;
     const next = this.player.sample(now);
     this.draw(next, now);
     if (this.view.moving && !this.view.paused) {

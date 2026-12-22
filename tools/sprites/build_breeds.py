@@ -25,7 +25,7 @@ BREEDS = {
                   sleep=(28, (26, 8), (26, 28)), jump=(26, (36, 4), (34, 25)), play=(25, (24, 6), (24, 30)), happy=(26, (20, 5), (20, 32)), sad=(25, (24, 5), (24, 32))),
         eyes=dict(idle=((20, 19, 7, 7), (34, 19, 7, 7)), sit=((11, 18, 7, 6), (24, 18, 6, 6)), walk=((44, 14, 5, 6),)), mouth=(31, 27), sitmouth=(21, 25),
         legs=(rgb(246, 232, 222), rgb(255, 247, 238), rgb(206, 184, 176), rgb(222, 204, 196)), walk=(37, 9, 40, 34, (43, 33)), fur=(11, 18, 26, 33),
-        walktail=((-3, 0, 13, 26, (9, 27)), ((13, 0, 16, 14),)), tailblob=(4, 40, 11), happytail=(48, 32, 12), reach=6.5, size=(6.6, 3.9), sock=5, stamp=True),
+        walktail=((-3, 0, 13, 26, (9, 27)), ((13, 0, 16, 14),)), tailblob=(4, 40, 11), happytail=(48, 32, 12), reach=6, size=(6.6, 3.9), sock=5, stamp=True),
     'maine-coon': dict(name='เมนคูน', order=2,
         meta=dict(idle=(30, (33, 8), (33, 37)), blink=(28, (29, 8), (28, 33)), sit=(22, (22, 6), (23, 35)), walk=(30, (45, 8), (43, 35)), run=(27, (38, 9), (36, 31)),
                   sleep=(27, (20, 8), (20, 28)), jump=(26, (38, 6), (34, 28)), play=(25, (36, 6), (34, 25)), happy=(23, (21, 5), (22, 33)), sad=(23, (26, 5), (26, 31))),
@@ -167,7 +167,7 @@ class Cat:
     def side(self, lids=None):
         yc, hind, front, hy, (cx, cy) = self.c['walk']; ox, oy = pose('walk').o; p = self.face('walk', lids)
         p[oy + cy:, ox + cx:] = 0; p[(YY > oy + hy - 9) & (XX < ox + hind - 7 + (YY - oy - hy + 9) * .7)] = 0; B.arch(p, oy + yc, ox + hind, ox + front)
-        z = hy - 2; return p, [(ox + front - 1, oy + z), (ox + hind + 3, oy + z), (ox + front + 4, oy + z + 1), (ox + hind + 11, oy + z + 2)], oy + hy - 4
+        z = hy - 2; return p, [(ox + front - 1, oy + z), (ox + hind + 3, oy + z), (ox + front + 3, oy + z + 1), (ox + hind + 8, oy + z + 1)], oy + hy - 4
 
     def walk(self, lids=None):
         p, hips, zone = self.side(lids); return B.side_walk('walk', p, hips, c_(self), self.c.get('sock', 5), zone, self.c['reach'], self.c.get('size', (7.2, 3.9)), amp=6, curl=13)
@@ -204,14 +204,14 @@ class Cat:
         blinking('idle', lambda l: loop(32, lambda t: rig('idle', src=self.face('idle', l), bob=1.5 * up01(t), sway=.7 * sin(t, .1), tail=7 * sin(t), curl=15 * sin(t, -.2), blobs=wag(t) + flick('idle', t, .55))), 13)
         blinking('sit', lambda l: loop(32, lambda t: rig('sit', src=self.face('sit', l), bob=1.4 * up01(t), sway=.8 * sin(t), tilt=.02 * sin(t, .1), blobs=flick('sit', t, .3, -1))), 12)
         i0 = pose('idle'); add('blink', [Frame(self.face('idle', k), i0.head, i0.neck, 0) for k in ('half', 'closed', 'closed', 'half')], 16, loop=False)
-        stride = round(2 * c['reach'] / B.STANCE)
-        blinking('walk_right', self.walk, 20, stride=stride)
+        stride = 4 * c['reach']
+        blinking('walk_right', self.walk, 34, stride=stride)
         mirror = lambda fr: [Frame(w.px[:, ::-1].copy(), (W - 1 - w.head[0], w.head[1]), (W - 1 - w.neck[0], w.neck[1]), -w.tilt) for w in fr]
         for s in ('', '_half', '_closed'): A['walk_left' + s] = {**A['walk_right' + s], 'frames': mirror(A['walk_right' + s]['frames']), 'facing': 'left'}
         A['walk_left']['blink'] = dict(half='walk_left_half', closed='walk_left_closed')
-        blinking('walk_down', self.front, 18, stride=17, facing='none')
-        add('walk_up', self.front(back=True), 18, stride=17, facing='none')
-        add('run', self.run(), 21, stride=80)
+        blinking('walk_down', self.front, 27, stride=17, facing='none')
+        add('walk_up', self.front(back=True), 27, stride=17, facing='none')
+        add('run', self.run(), 42, stride=84)
 
         add('sleep', loop(28, lambda t: rig('sleep', blobs=((26, 4, 27, .5 * up01(t), -2.6 * up01(t)), (46, 16, 14, .8 * up01(t, .1), -.8 * up01(t, .1))))), 9)
 

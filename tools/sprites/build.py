@@ -7,7 +7,7 @@ Run:  python3 extract.py && python3 build.py
 import json, os
 import numpy as np
 from PIL import Image
-from legs import compose
+from legs import compose, Leg
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 W, H, BASE, CX = 96, 72, 70, 48          # frame size, ground line, centre column
@@ -175,13 +175,34 @@ def twitch(t, at, length=0.12):
 
 
 # ---------------------------------------------------------------- walking
-STANCE = 0.58
-def step(p, reach, lift):
-    """Foot path: planted and sliding back at ground speed, then swinging forward in an arc."""
+def cycle(keys):
+    """Smooth periodic curve through hand-set keys [(phase, value), ...] (Catmull-Rom)."""
+    n = len(keys)
+    def at(t):
+        t %= 1.0; i = max([k for k in range(n) if keys[k][0] <= t] or [n - 1])
+        P = lambda k: (keys[k % n][0] + k // n, keys[k % n][1])
+        (t0, v0), (t1, v1), (t2, v2), (t3, v3) = P(i - 1), P(i), P(i + 1), P(i + 2)
+        if t < t1: t += 1
+        u = (t - t1) / (t2 - t1); m1 = (v2 - v0) / (t2 - t0) * (t2 - t1); m2 = (v3 - v1) / (t3 - t1) * (t2 - t1)
+        return (2*u**3 - 3*u**2 + 1) * v1 + (u**3 - 2*u**2 + u) * m1 + (-2*u**3 + 3*u**2) * v2 + (u**3 - u**2) * m2
+    return at
+
+
+# ---- walk, posed key by key. Phase 0 = this paw touches down in front; 0.5 = it pushes off behind.
+#            contact      weight on it   under the body   behind          push-off        fold up         passing         reach
+LIFT  = cycle([(0, 0.0), (.125, 0.0),  (.25, 0.0),      (.375, 0.0),    (.50, 0.3),     (.62, 3.0),     (.75, 4.2),     (.89, 2.4)])
+PITCH = cycle([(0, 0.0), (.125, 0.0),  (.25, 0.0),      (.375, 0.05),   (.50, 0.55),    (.62, 1.0),     (.75, 0.7),     (.89, 0.05)])
+BEND  = cycle([(0, 0.3), (.125, 0.8),  (.25, 0.4),      (.375, 0.4),    (.50, 1.0),     (.62, 2.4),     (.75, 2.8),     (.89, 1.2)])
+
+
+def reach_at(p):
+    """Where the paw is, -1 behind .. 1 in front. On the ground it moves back at exactly walking speed."""
     p %= 1.0
-    if p < STANCE: return reach * (1 - 2 * p / STANCE), 0.0
-    u = (p - STANCE) / (1 - STANCE)
-    return reach * (-1 + 2 * ease(u)), lift * float(np.sin(np.pi * u))
+    if p < .5: return 1 - 4 * p
+    u = (p - .5) / .5
+    # leaves and lands already moving with the ground, so there is no jerk at either end
+    h00, h10, h01, h11 = 2*u**3 - 3*u**2 + 1, u**3 - 2*u**2 + u, -2*u**3 + 3*u**2, u**3 - u**2
+    return h00 * -1 + h10 * -1.0 + h01 * 1 + h11 * -1.0
 
 
 def arch(p, row, x0, x1, rise=2.0):
@@ -189,50 +210,64 @@ def arch(p, row, x0, x1, rise=2.0):
     u = np.clip((XX - x0) / max(1, x1 - x0), 0, 1); p[YY >= row - rise * np.sin(np.pi * u)] = 0
 
 
-# order of the feet: near front, near hind, far front, far hind (a cat's four-beat walk)
-GAIT = (0.0, 0.25, 0.5, 0.75)
+# near front, near hind, far front, far hind. Diagonal pairs move together, the hind paw a touch earlier.
+GAIT = (0.0, 0.56, 0.5, 0.06)
+RISE = 2                                                                # carried a little higher than when sitting: longer, readable legs
 
 
-def side_walk(name, body, hips, colours, sock_len, zone, reach, size, n=16, lift=3.6, **tail):
-    """hips: (x, y) of the four hips in frame pixels, in GAIT order."""
+def side_walk(name, body, hips, colours, sock_len, zone, reach, size, n=32, **tail):
+    """hips: (x, y) of the four hips in frame pixels, in GAIT order. One cycle covers 4 * reach pixels of ground."""
     def frame(t):
-        bob = -0.7 * float(np.cos(2 * TAU * t))
-        b = rig(name, src=body, bob=0.8 * sin(2 * t, -.08), tilt=0.018 * sin(2 * t, .2), tail=tail['amp'] * sin(t), curl=tail['curl'] * sin(t, -.18))
-        k = int(np.floor(bob + .5)); bp = warp_px(b.px, 0, float(k)); g = BASE - 3; L = []
+        step2 = 2 * t                                                   # everything in the body happens once per step
+        bob = -RISE - 0.9 * float(np.cos(TAU * (step2 - .5)))           # low at contact, high when the legs pass
+        rock = 0.030 * sin(step2, .10)                                  # shoulders and hips take the weight in turn
+        b = rig(name, src=body, bob=0.9 * sin(step2, -.22), sway=0.7 * sin(step2, .02), tilt=0.020 * sin(step2, -.10), tail=tail['amp'] * sin(t), curl=tail['curl'] * sin(t, -.18))
+        dy = np.floor(bob + rock * (XX - CX) + .5); bp = warp_px(b.px, 0, dy); g = BASE - 3; L = []
+        at = lambda x, y: (x, y + bob + rock * (x - CX))
         for i, ((hx, hy), ph) in enumerate(zip(hips, GAIT)):
-            dx, up = step(t + ph, reach, lift)
-            L.append(((hx + dx * .18, hy + k), (hx + dx, g - up - (i > 1)), (1 if i % 2 == 0 else -1) * (.4 + up * .35)))
-        q = compose(bp, L[:2], L[2:], colours, sock_len, zone + k, size=size)
-        return Frame(q, (b.head[0], b.head[1] + k), (b.neck[0], b.neck[1] + k), 0)
+            p = t + ph; dx = reach * reach_at(p)
+            L.append(Leg(at(hx + dx * .16, hy), (hx + dx, g - max(0, LIFT(p)) - (i > 1)), BEND(p), min(1, max(0, PITCH(p))), hind=i % 2 == 1))
+        q = compose(bp, L[:2], L[2:], colours, sock_len, zone - RISE, size=size)
+        h, k = at(*b.head), at(*b.neck); return Frame(q, (b.head[0], round(h[1])), (b.neck[0], round(k[1])), 0)
     return loop(n, frame)
 
 
-def side_run(name, body, hips, colours, sock_len, zone, size, n=12, reach=11, **tail):
+# ---- gallop. Phase 0 = hind paws land under the body; they push off at .28, the forepaws land at .42 and leave at .70.
+#                 land          under          push-off        trail           fold            swing through   reach
+G_X     = cycle([(0, 0.75),   (.14, -.05),   (.28, -1.0),    (.42, -.90),    (.58, -.35),    (.74, .50),     (.88, .92)])
+G_LIFT  = cycle([(0, 0.0),    (.14, 0.0),    (.28, 0.4),     (.42, 4.6),     (.58, 6.0),     (.74, 5.0),     (.88, 2.6)])
+G_PITCH = cycle([(0, 0.0),    (.14, 0.0),    (.28, 0.6),     (.42, 1.0),     (.58, 1.0),     (.74, 0.4),     (.88, 0.0)])
+G_BEND  = cycle([(0, 1.0),    (.14, 1.6),    (.28, 0.2),     (.42, 0.6),     (.58, 2.6),     (.74, 2.8),     (.88, 1.0)])
+G_AIR   = cycle([(0, 1.2),    (.14, 0.4),    (.36, 3.4),     (.54, 0.8),     (.70, 2.0),     (.86, 3.6)])
+G_LONG  = cycle([(0, -.35),   (.18, .25),    (.36, 1.0),     (.54, .25),     (.72, -.65),    (.86, -1.0)])       # stretched +1, bunched -1
+G_PITCHB = cycle([(0, .035),  (.18, .055),   (.36, .01),     (.54, -.045),   (.72, -.04),    (.86, .0)])         # nose up +, nose down -
+
+
+def side_run(name, body, hips, colours, sock_len, zone, size, n=24, reach=11, **tail):
     def frame(t):
-        ext = float(np.cos(TAU * (t - .30)))                             # +1 stretched out, -1 gathered
-        air = 2.0 + 3.0 * up01(2 * t, .10); pitch = 0.045 * float(np.cos(TAU * (t - .08)))
-        b = rig(name, src=body, bob=1.1 * sin(t, .1), tail=tail['base'] + 5 * sin(t), curl=tail['base'] * .8 + 13 * sin(t, -.2))
-        sx = 0.06 * ext; bp = warp_px(b.px, sx * (XX - CX), -air - pitch * (XX - CX)); g = BASE - 3
+        air, long, pitch = G_AIR(t) + 1.5, G_LONG(t), G_PITCHB(t)
+        b = rig(name, src=body, bob=1.0 * sin(t, .05), sway=.8 * long, tilt=-.5 * pitch, tail=tail['base'] - 7 * long, curl=tail['base'] * .8 + 14 * sin(t, -.2))
+        back = np.exp(-((XX - CX + 9) / 13) ** 2) * 1.5 * long          # the spine rounds when bunched and dips when stretched
+        sx = 0.075 * long; bp = warp_px(b.px, sx * (XX - CX), -air - pitch * (XX - CX) + back); g = BASE - 3
         at = lambda x, y: (x + sx * (x - CX), y - air - pitch * (x - CX))
-        def leg(i, ph):
-            c, s_ = float(np.cos(TAU * (t - ph))), float(np.sin(TAU * (t - ph))); hx, hy = hips[i]; h = at(hx, hy)
-            up = max(0.0, -s_) * 3.5 + (air - 2) * .8 + max(0, abs(c) - .7) * 7 + (i > 1)
-            return h, (hx + reach * c, min(g - up, g)), (1 if i % 2 == 0 else -1) * 1.2
-        L = [leg(0, .30), leg(1, .84), leg(2, .37), leg(3, .91)]
+        def leg(i, p):
+            hx, hy = hips[i]
+            return Leg(at(hx, hy), (hx + sx * (hx - CX) + reach * G_X(p), g - max(0, G_LIFT(p)) - (i > 1)), G_BEND(p), min(1, max(0, G_PITCH(p))), hind=i % 2 == 1)
+        L = [leg(0, t - .42), leg(1, t), leg(2, t - .49), leg(3, t - .07)]
         q = compose(bp, L[:2], L[2:], colours, sock_len, zone - round(air) - 1, size=size)
         h, k = at(*b.head), at(*b.neck); return Frame(q, (round(h[0]), round(h[1])), (round(k[0]), round(k[1])), 0)
     return loop(n, frame)
 
 
-def front_walk(name, src, tail_layer, colours, sock_len, cut, half, n=16, back=False):
+def front_walk(name, src, tail_layer, colours, sock_len, cut, half, n=24, back=False):
     """Toward or away from the viewer. src: sitting pose without its lower body (rows >= cut removed)."""
     base = pose(name); g = BASE - 3
     def frame(t):
         roll = sin(t); k = int(np.floor(-0.7 * float(np.cos(2 * TAU * t)) + .5))
         b = rig(name, src=src, bob=k * .6, sway=1.0 * roll, tilt=.018 * roll); bp = warp_px(b.px, float(np.floor(.6 * roll + .5)), float(k))
-        foot = lambda ph: 3.8 * float(np.sin(np.pi * (((t + ph) % 1) - .5) * 2)) if (t + ph) % 1 > .5 else 0.0
-        near = [((CX + s * (half - 6) + roll * .4, cut - 5 + k), (CX + s * (half - 7), g - foot(ph)), 0) for s, ph in ((-1, .5), (1, 0.0))]
-        far = [((CX + s * (half - 3), cut - 4 + k), (CX + s * (half - 1), g - 2 - foot(ph)), 0) for s, ph in ((-1, 0.0), (1, .5))]
+        foot = lambda ph: max(0.0, LIFT(t + ph))
+        near = [Leg((CX + s * (half - 6) + roll * .4, cut - 5 + k), (CX + s * (half - 7) + roll * .3, g - foot(ph))) for s, ph in ((-1, .5), (1, 0.0))]
+        far = [Leg((CX + s * (half - 3), cut - 4 + k), (CX + s * (half - 1), g - 2 - foot(ph))) for s, ph in ((-1, 0.0), (1, .5))]
         q = compose(bp, near, far, colours, sock_len, cut - 5, facing=0, size=(6.6, 4.3)); tl = tail_layer(t)
         if back: m = tl[..., 3] > 0; q[m] = tl[m]
         else: m = q[..., 3] == 0; q[m] = tl[m]
@@ -257,11 +292,11 @@ def meo_side(lid=None):
     base = pose('walk1'); ox, oy = base.o; p = (lid if lid is not None else base.px).copy()
     p[oy + 38:, ox + 47:] = 0; p[oy + 37:, :ox + 8] = 0; arch(p, oy + 43, ox + 10, ox + 46)
     m = (YY > oy + 30) & (XX < ox + 16) & (p[..., 3] > 0) & (p[..., :3].astype(int).sum(-1) > 620); p[m] = COLOURS[0]; q = (YY > oy + 30) & (XX < ox + 16) & (p[..., 3] > 0) & (p[..., 0] > 175); p[q] = COLOURS[0]   # haunch in coat colour
-    return p, [(ox + 43, oy + 36), (ox + 14, oy + 36), (ox + 47, oy + 37), (ox + 21, oy + 38)], oy + 35
+    return p, [(ox + 43, oy + 36), (ox + 14, oy + 36), (ox + 46, oy + 37), (ox + 19, oy + 37)], oy + 35
 
 
 def walk_frames(lid=None):
-    p, hips, zone = meo_side(lid); return side_walk('walk1', p, hips, COLOURS, 7, zone, 7.5, (7.4, 3.9), amp=7, curl=16)
+    p, hips, zone = meo_side(lid); return side_walk('walk1', p, hips, COLOURS, 7, zone, 7, (7.4, 3.8), amp=7, curl=16)
 
 
 def run_frames():
@@ -325,18 +360,18 @@ def build():
         blobs=[(6, 5, 7, -1.6 * twitch(t, .3), 1.6 * twitch(t, .3))])), 12, 'sit')
     add('blink', [Frame(lids('idle', c), pose('idle').head, pose('idle').neck, 0) for c in (False, True, True, False)], 16, loop=False)
 
-    blinking('walk_right', walk_frames, 20, 'walk1', stride=26)
+    blinking('walk_right', walk_frames, 34, 'walk1', stride=28)
     for sfx in ('', '_half', '_closed'):
         r = A['walk_right' + sfx]; A['walk_left' + sfx] = {**r, 'frames': mirror(r['frames']), 'facing': 'left'}
     A['walk_left']['blink'] = dict(half='walk_left_half', closed='walk_left_closed')
-    blinking('walk_down', front_frames, 18, 'idle', stride=17, facing='none')
+    blinking('walk_down', front_frames, 27, 'idle', stride=17, facing='none')
 
     def back(t):
         l, r = max(0, sin(t)), max(0, sin(t, .5))
         return rig('back', bob=1.1 * sin(2 * t), sway=1.0 * sin(t), tilt=0.02 * sin(t, .1), tail=8 * sin(t), curl=22 * sin(t, -.2),
                    blobs=[(14, 45, 8, 0, -3.4 * l), (26, 47, 8, 0, -3.8 * r)])
-    add('walk_up', loop(16, back), 18, stride=17, facing='none')
-    add('run', run_frames(), 21, stride=80)
+    add('walk_up', loop(24, back), 27, stride=17, facing='none')
+    add('run', run_frames(), 42, stride=84)
 
     add('sleep', loop(28, lambda t: rig('sleep', blobs=[(20, 4, 26, 0.6 * up01(t), -2.6 * up01(t)), (56, 14, 18, 0, 1.2 * up01(t, .15)), (71, 14, 6, 1.4 * twitch(t, .6), 1.2 * twitch(t, .6))])), 9)
 
@@ -432,7 +467,7 @@ def build():
 
 
 BRIDGES = [('sleep', '*', 'stretch', [7, 5, 3, 1], 18), ('*', 'sleep', 'stretch', [1, 3, 5, 7], 16),
-           ('walk_left', 'walk_right', 'walk_down', [0, 1], 16), ('walk_right', 'walk_left', 'walk_down', [0, 1], 16)]
+           ('walk_left', 'walk_right', 'walk_down', [0], 15), ('walk_right', 'walk_left', 'walk_down', [0], 15)]
 
 
 def save(A, cid, name, order, grab):
