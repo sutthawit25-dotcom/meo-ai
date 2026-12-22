@@ -1,0 +1,22 @@
+@import 'tailwindcss';
+
+@theme {
+  --color-cream: #fff6e6;
+  --color-ink: #4a3529;
+  --color-orange: #f2a65a;
+  --color-butter: #ffe3a3;
+  --font-pet: 'Leelawadee UI', 'Noto Sans Thai', 'Sukhumvit Set', 'Segoe UI', sans-serif;
+}
+
+html, body, #root { height: 100%; margin: 0; overflow: hidden; background: transparent; user-select: none; }
+canvas { image-rendering: pixelated; }
+
+/* Stepped corners drawn with hard shadows, so the UI matches the pixel art. */
+.pixel-box {
+  background: var(--color-cream);
+  color: var(--color-ink);
+  box-shadow: 0 -3px 0 0 var(--color-ink), 0 3px 0 0 var(--color-ink), -3px 0 0 0 var(--color-ink), 3px 0 0 0 var(--color-ink);
+}
+.pixel-box:is(button):hover { background: var(--color-butter); }
+.pixel-box:is(button):active { background: var(--color-orange); }
+.pixel-img { image-rendering: pixelated; }

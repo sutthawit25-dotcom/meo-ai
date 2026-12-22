@@ -1,0 +1,233 @@
+import { screen, type BrowserWindow, type Rectangle } from 'electron';
+import type { CharacterManifest } from '@shared/character';
+import { IPC, type OverlayLayout } from '@shared/ipc';
+import type { PetView, UserAction, Vec } from '@shared/pet';
+import { PetBrain } from '@services/pet/brain';
+import { clampTo, contains, distanceTo, footArea } from '@services/pet/roam';
+import { footFromGrab, groundSpeed, windowGeometry } from '@services/pet/windowGeometry';
+import type { SettingsStore } from './settingsStore';
+
+const IDLE_TICK_MS = 100;
+const CURSOR_POLL_MS = 60;
+const HOP_CHANCE = 0.12;
+
+/** Connects the brain to a real window: position, displays, cursor and mouse pass-through. */
+export class PetController {
+  readonly brain: PetBrain;
+  private tickTimer: NodeJS.Timeout | null = null;
+  private cursorTimer: NodeJS.Timeout | null = null;
+  private interactive = false;
+  private dragging = false;
+  private suspended = false;
+  private cursorInside = false;
+  private layoutKey = '';
+  private boundsKey = '';
+
+  constructor(private readonly win: BrowserWindow, private readonly manifest: CharacterManifest, private readonly settings: SettingsStore) {
+    const start = this.restorePosition();
+    this.brain = new PetBrain(start, {
+      area: (from) => this.roamArea(from),
+      speed: (animation) => groundSpeed(manifest, animation, this.settings.get().scale),
+      canMove: () => !this.settings.get().locked,
+      canSpeak: () => this.settings.get().speech,
+    }, Date.now(), (view) => this.send(IPC.view, view));
+    if (settings.get().paused) this.brain.setPaused(true, Date.now());
+    settings.onChange((next, prev) => {
+      if (next.locked && !prev.locked) this.brain.interruptMove(Date.now());
+      if (next.paused !== prev.paused) this.brain.setPaused(next.paused, Date.now());
+      if (next.scale !== prev.scale || next.roam !== prev.roam) this.keepOnScreen();
+      if (next.clickThrough && !prev.clickThrough) this.setInteractive(false);
+      this.applyWindow();
+      if (next.visible !== prev.visible) this.updateTimers();
+    });
+    for (const event of ['display-added', 'display-removed', 'display-metrics-changed'] as const) {
+      screen.on(event as 'display-added', this.onDisplaysChanged);
+    }
+  }
+
+  get view(): PetView { return this.brain.view; }
+
+  start(): void {
+    this.applyWindow();
+    this.updateTimers();
+  }
+
+  dispose(): void {
+    this.stopTimers();
+    for (const event of ['display-added', 'display-removed', 'display-metrics-changed'] as const) {
+      screen.off(event as 'display-added', this.onDisplaysChanged);
+    }
+    this.savePosition();
+  }
+
+  suspend(): void { this.suspended = true; this.endDrag(); this.updateTimers(); this.savePosition(); }
+  resume(): void { this.suspended = false; this.keepOnScreen(); this.updateTimers(); }
+
+  /** Driven by the overlay at display rate while moving, and by a slow timer otherwise. */
+  tick = (): void => {
+    if (this.win.isDestroyed() || this.suspended || !this.settings.get().visible) return;
+    if (this.dragging) this.followCursor();
+    else this.brain.tick(Date.now());
+    this.applyWindow();
+  };
+
+  layout(): OverlayLayout {
+    const { scale, clickThrough, accessory } = this.settings.get();
+    const g = this.geometry();
+    return { scale, foot: g.foot, ui: g.ui, clickThrough, accessory };
+  }
+
+  act(action: UserAction): void { this.brain.act(action, Date.now()); }
+
+  callToCursor(): void {
+    const c = screen.getCursorScreenPoint();
+    const area = this.areaOf(screen.getDisplayNearestPoint(c).workArea);
+    const to = clampTo(c, area);
+    if (contains(screen.getDisplayNearestPoint(this.brain.position).bounds, to)) this.brain.call(to, Date.now());
+    else {
+      this.brain.moveTo(to);
+      this.act('poke');
+    }
+    this.applyWindow();
+  }
+
+  resetPosition(): void {
+    const { workArea } = screen.getPrimaryDisplay();
+    this.brain.interruptMove(Date.now());
+    this.brain.moveTo(this.defaultPosition(workArea));
+    this.applyWindow();
+    this.savePosition();
+  }
+
+  setInteractive(on: boolean): void {
+    const value = on && !this.settings.get().clickThrough;
+    if (value === this.interactive || this.win.isDestroyed()) return;
+    this.interactive = value;
+    this.win.setIgnoreMouseEvents(!value, { forward: true });
+  }
+
+  startDrag(): void {
+    if (this.settings.get().clickThrough) return;
+    this.dragging = true;
+    this.brain.startDrag();
+    this.tick();
+  }
+
+  endDrag(): void {
+    if (!this.dragging) return;
+    this.dragging = false;
+    const p = this.brain.position;
+    // Dropping is allowed anywhere on a display, not only inside the roaming band.
+    this.brain.moveTo(clampTo(p, footArea(screen.getDisplayNearestPoint(p).workArea, this.sprite(), 'full')));
+    this.brain.endDrag(Date.now());
+    this.applyWindow();
+    this.savePosition();
+  }
+
+  savePosition(): void {
+    const p = this.brain.position;
+    this.settings.set({ position: { x: Math.round(p.x), y: Math.round(p.y) } });
+  }
+
+  private sprite(): { halfWidth: number; height: number } {
+    const { scale } = this.settings.get();
+    return { halfWidth: (this.manifest.frame.width * scale) / 2, height: this.manifest.origin.y * scale };
+  }
+
+  private areaOf(workArea: Rectangle, roam = this.settings.get().roam) { return footArea(workArea, this.sprite(), roam); }
+
+  private roamArea(from: Vec) {
+    const here = screen.getDisplayNearestPoint(from);
+    const others = this.settings.get().crossDisplays ? screen.getAllDisplays().filter((d) => d.id !== here.id) : [];
+    if (others.length > 0 && Math.random() < HOP_CHANCE) {
+      return this.areaOf(others[Math.floor(Math.random() * others.length)]!.workArea);
+    }
+    return this.areaOf(here.workArea);
+  }
+
+  private defaultPosition(workArea: Rectangle): Vec {
+    const a = this.areaOf(workArea);
+    return { x: a.x + a.width * 0.75, y: a.y + a.height };
+  }
+
+  private restorePosition(): Vec {
+    const saved = this.settings.get().position;
+    if (!saved) return this.defaultPosition(screen.getPrimaryDisplay().workArea);
+    const { workArea } = screen.getDisplayNearestPoint(saved);
+    // A monitor that is gone would leave the cat far away: go home instead.
+    if (distanceTo(workArea, saved) > 200) return this.defaultPosition(screen.getPrimaryDisplay().workArea);
+    return clampTo(saved, this.areaOf(workArea, 'full'));
+  }
+
+  private keepOnScreen(): void {
+    const p = this.brain.position;
+    this.brain.interruptMove(Date.now());
+    this.brain.moveTo(clampTo(p, this.areaOf(screen.getDisplayNearestPoint(p).workArea, 'full')));
+    this.applyWindow();
+  }
+
+  private readonly onDisplaysChanged = (): void => { if (!this.win.isDestroyed()) this.keepOnScreen(); };
+
+  private followCursor(): void {
+    const { scale } = this.settings.get();
+    this.brain.moveTo(footFromGrab(this.manifest, scale, screen.getCursorScreenPoint(), this.brain.view.facing));
+  }
+
+  private geometry() {
+    const p = this.brain.position;
+    return windowGeometry(this.manifest, this.settings.get().scale, p.y, screen.getDisplayNearestPoint(p).workArea);
+  }
+
+  private applyWindow(): void {
+    if (this.win.isDestroyed()) return;
+    const p = this.brain.position;
+    const g = this.geometry();
+    // Always pass the full size: setPosition alone lets the window drift in size on scaled Windows displays.
+    const bounds = { x: Math.round(p.x) - g.foot.x, y: Math.round(p.y) - g.foot.y, width: g.width, height: g.height };
+    const boundsKey = Object.values(bounds).join();
+    if (boundsKey !== this.boundsKey) {
+      this.boundsKey = boundsKey;
+      this.win.setBounds(bounds);
+    }
+    const layout = this.layout();
+    const layoutKey = JSON.stringify(layout);
+    if (layoutKey !== this.layoutKey) {
+      this.layoutKey = layoutKey;
+      this.send(IPC.layout, layout);
+    }
+  }
+
+  /**
+   * Forwarded mouse events only arrive when the mouse itself moves. The cat also walks under a resting
+   * cursor, and Linux forwards nothing, so the cursor is checked from here as well.
+   */
+  private readonly pollCursor = (): void => {
+    if (this.win.isDestroyed() || this.dragging || this.settings.get().clickThrough) return;
+    const c = screen.getCursorScreenPoint();
+    const b = this.win.getBounds();
+    const inside = contains(b, c);
+    if (inside) this.send(IPC.cursor, { x: c.x - b.x, y: c.y - b.y });
+    else if (this.cursorInside) {
+      this.send(IPC.cursor, null);
+      this.setInteractive(false);
+    }
+    this.cursorInside = inside;
+  };
+
+  private updateTimers(): void {
+    this.stopTimers();
+    if (this.suspended || !this.settings.get().visible) return;
+    this.tickTimer = setInterval(this.tick, IDLE_TICK_MS);
+    this.cursorTimer = setInterval(this.pollCursor, CURSOR_POLL_MS);
+  }
+
+  private stopTimers(): void {
+    if (this.tickTimer) clearInterval(this.tickTimer);
+    if (this.cursorTimer) clearInterval(this.cursorTimer);
+    this.tickTimer = this.cursorTimer = null;
+  }
+
+  private send(channel: string, payload: unknown): void {
+    if (!this.win.isDestroyed() && !this.win.webContents.isDestroyed()) this.win.webContents.send(channel, payload);
+  }
+}

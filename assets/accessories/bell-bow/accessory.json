@@ -1,0 +1,15 @@
+{
+ "id": "bell-bow",
+ "image": "image.png",
+ "origin": {
+  "x": 8,
+  "y": 3
+ },
+ "name": "โบว์กระดิ่ง",
+ "anchor": "neck",
+ "hideIn": [
+  "walk_up",
+  "sleep",
+  "dragged"
+ ]
+}

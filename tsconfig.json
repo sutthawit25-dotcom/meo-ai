@@ -1,0 +1,12 @@
+{
+  "compilerOptions": {
+    "target": "ES2023", "module": "ESNext", "moduleResolution": "bundler",
+    "lib": ["ES2023", "DOM", "DOM.Iterable"], "jsx": "react-jsx",
+    "strict": true, "noUncheckedIndexedAccess": true, "noImplicitOverride": true,
+    "noUnusedLocals": true, "noUnusedParameters": true, "noFallthroughCasesInSwitch": true,
+    "isolatedModules": true, "skipLibCheck": true, "noEmit": true,
+    "types": ["node", "vite/client"],
+    "paths": { "@shared/*": ["./src/shared/*"], "@services/*": ["./src/services/*"] }
+  },
+  "include": ["src", "electron", "tests", "electron.vite.config.ts", "vitest.config.ts", "vite.web.config.ts"]
+}

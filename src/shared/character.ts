@@ -1,0 +1,95 @@
+import { z } from 'zod';
+
+/** Schema of assets/characters/<id>/manifest.json. New characters only need to satisfy this. */
+const point = z.object({ x: z.number(), y: z.number() });
+const file = z.string().regex(/^[\w-]+(\/[\w-]+)*\.png$/, 'must be a relative .png path');
+
+const frameAnchors = z.object({
+  head: z.tuple([z.number(), z.number()]),
+  neck: z.tuple([z.number(), z.number()]),
+  tilt: z.number(),
+});
+
+const animation = z
+  .object({
+    sheet: file,
+    frames: z.number().int().min(1).max(64),
+    fps: z.number().positive().max(60),
+    loop: z.boolean(),
+    /** Ground covered by one full cycle, in sprite pixels. Drives movement speed so feet do not slide. */
+    stride: z.number().positive().optional(),
+    /** 'none' = never mirrored (front/back views). Defaults to the character's facing. */
+    facing: z.enum(['left', 'right', 'none']).optional(),
+    /** Same motion with half and fully closed eyes, so a blink can happen at any frame. */
+    blink: z.object({ half: z.string(), closed: z.string() }).optional(),
+    anchors: z.array(frameAnchors),
+  })
+  .refine((a) => a.anchors.length === a.frames, 'anchors must have one entry per frame');
+
+const bridge = z.object({
+  from: z.string(),
+  to: z.string(),
+  via: z.string(),
+  frames: z.array(z.number().int().min(0)).min(1),
+  fps: z.number().positive(),
+});
+
+export const REQUIRED_ANIMATIONS = [
+  'idle', 'blink', 'walk_left', 'walk_right', 'walk_up', 'walk_down', 'run', 'sit', 'sleep', 'jump', 'play',
+  'groom', 'eating', 'happy', 'sad', 'curious', 'surprised', 'talking', 'listening', 'thinking', 'dragged', 'petting',
+] as const;
+
+export const characterManifestSchema = z
+  .object({
+    id: z.string().regex(/^[\w-]+$/),
+    name: z.string().min(1),
+    version: z.number().int(),
+    frame: z.object({ width: z.number().int().positive(), height: z.number().int().positive() }),
+    /** Where the feet stand inside a frame. */
+    origin: point,
+    /** Where a dragging cursor holds the character inside a frame. */
+    grab: point,
+    facing: z.enum(['left', 'right']),
+    animations: z.record(z.string(), animation),
+    /** Short in-between frames played when switching animations. '*' matches anything. */
+    bridges: z.array(bridge),
+    fx: z.record(z.string(), z.object({ file, width: z.number(), height: z.number() })),
+  })
+  .superRefine((m, ctx) => {
+    for (const name of REQUIRED_ANIMATIONS) {
+      if (!m.animations[name]) ctx.addIssue({ code: 'custom', message: `missing animation "${name}"` });
+    }
+    for (const [name, a] of Object.entries(m.animations)) {
+      for (const lid of a.blink ? [a.blink.half, a.blink.closed] : []) {
+        if (m.animations[lid]?.frames !== a.frames) ctx.addIssue({ code: 'custom', message: `blink sheet "${lid}" must match "${name}" frame for frame` });
+      }
+    }
+    for (const b of m.bridges) {
+      const via = m.animations[b.via];
+      if (!via || b.frames.some((f) => f >= via.frames)) {
+        ctx.addIssue({ code: 'custom', message: `bridge ${b.from}>${b.to} uses frames that do not exist` });
+      }
+    }
+  });
+
+export type CharacterManifest = z.infer<typeof characterManifestSchema>;
+export type AnimationDef = CharacterManifest['animations'][string];
+
+/** assets/accessories/<id>/accessory.json: drawn on an anchor, so animations never change. */
+export const accessorySchema = z.object({
+  id: z.string().regex(/^[\w-]+$/),
+  name: z.string().min(1),
+  image: file,
+  anchor: z.enum(['head', 'neck']),
+  /** Pixel inside the image that is placed on the anchor. */
+  origin: point,
+  hideIn: z.array(z.string()).default([]),
+});
+export type Accessory = z.infer<typeof accessorySchema>;
+
+export interface CharacterBundle {
+  manifest: CharacterManifest;
+  /** Relative file name -> data URL. */
+  images: Record<string, string>;
+  accessories: { def: Accessory; image: string }[];
+}

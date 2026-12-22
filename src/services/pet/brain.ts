@@ -1,0 +1,177 @@
+import type { Facing, PetView, UserAction, Vec, Rect } from '@shared/pet';
+import { Priority } from '@shared/pet';
+import { AUTONOMOUS_ACTIVITIES, callTo, USER_ACTIVITIES, type Activity, type Step } from './activities';
+import { clampTo, pickTarget } from './roam';
+import { ActivityScheduler, between, pick, type Random } from './scheduler';
+
+export interface BrainWorld {
+  /** Area the feet may roam from this position. */
+  area(from: Vec): Rect;
+  /** Movement speed in screen units per second for an animation. */
+  speed(animation: string): number;
+  canMove(): boolean;
+  canSpeak(): boolean;
+}
+
+interface Running { activity: Activity; index: number; endsAt: number; target: Vec | null }
+
+const RAMP_S = 0.28; // time to reach full speed, and to slow down again
+const MIN_PACE = 0.22;
+const MAX_STEP_MS = 100; // after a stall, never teleport further than one long frame
+
+/**
+ * Decides what the cat does. Pure logic: no Electron, no network, no AI.
+ * The caller owns the clock and calls tick(); the brain reports changes through onChange.
+ */
+export class PetBrain {
+  private readonly scheduler: ActivityScheduler;
+  private run: Running;
+  private lastTick: number;
+  private dragging = false;
+  private pace = 0;
+  private current: PetView;
+
+  constructor(
+    private pos: Vec,
+    private readonly world: BrainWorld,
+    now: number,
+    private readonly onChange: (view: PetView) => void = () => {},
+    private readonly rng: Random = Math.random,
+  ) {
+    this.scheduler = new ActivityScheduler(AUTONOMOUS_ACTIVITIES, rng);
+    this.lastTick = now;
+    this.current = { state: 'IDLE', animation: 'idle', facing: 'right', fx: null, say: null, moving: false, paused: false, seq: 0 };
+    this.run = this.begin(USER_ACTIVITIES.greet, now);
+  }
+
+  get view(): PetView { return this.current; }
+  get position(): Vec { return { ...this.pos }; }
+  get activityId(): string { return this.dragging ? 'user_drag' : this.run.activity.id; }
+
+  /** Starts an activity unless something more important is running. */
+  request(activity: Activity, now: number): boolean {
+    if (this.dragging || this.current.paused || activity.priority > this.run.activity.priority) return false;
+    this.scheduler.finished(this.run.activity.id, now);
+    this.run = this.begin(activity, now);
+    return true;
+  }
+
+  act(action: UserAction, now: number): boolean {
+    if (action === 'poke') return this.request(this.rng() < 0.4 ? USER_ACTIVITIES.poke_surprised : USER_ACTIVITIES.poke_happy, now);
+    if (action === 'pet' && this.run.activity.id === 'user_pet' && this.run.index === 0) {
+      this.run.endsAt = now + 1600; // keep purring while the hand keeps moving
+      return true;
+    }
+    return this.request(USER_ACTIVITIES[action], now);
+  }
+
+  call(to: Vec, now: number): boolean {
+    return this.world.canMove() && this.request(callTo(to), now);
+  }
+
+  startDrag(): void {
+    if (this.dragging) return;
+    this.dragging = true;
+    this.update({ state: 'DRAGGED', animation: 'dragged', fx: null, say: null, moving: true });
+  }
+
+  endDrag(now: number): void {
+    if (!this.dragging) return;
+    this.dragging = false;
+    this.lastTick = now;
+    if (this.current.paused) this.freeze();
+    else this.run = this.begin(USER_ACTIVITIES.dropped, now);
+  }
+
+  /** Used while dragging, on reset and when displays change. */
+  moveTo(p: Vec): void { this.pos = { ...p }; }
+
+  setPaused(paused: boolean, now: number): void {
+    if (paused === this.current.paused) return;
+    this.lastTick = now;
+    this.current = { ...this.current, paused };
+    if (this.dragging) return this.update({});
+    if (paused) this.freeze();
+    else this.run = this.begin(USER_ACTIVITIES.wake, now);
+  }
+
+  /** Drops the current walk, e.g. after the position was locked. */
+  interruptMove(now: number): void {
+    if (this.run.target) this.advance(now);
+  }
+
+  tick(now: number): void {
+    const dt = Math.min(Math.max(now - this.lastTick, 0), MAX_STEP_MS);
+    this.lastTick = now;
+    if (this.current.paused || this.dragging) return;
+    const { target } = this.run;
+    if (!target) {
+      if (now >= this.run.endsAt) this.advance(now);
+      return;
+    }
+    const dx = target.x - this.pos.x;
+    const dy = target.y - this.pos.y;
+    const left = Math.hypot(dx, dy);
+    const speed = this.world.speed(this.current.animation);
+    // Ease in and out instead of starting and stopping dead.
+    const braking = Math.max(MIN_PACE, Math.sqrt((2 * left) / (speed * RAMP_S)));
+    this.pace = Math.min(1, braking, this.pace + dt / 1000 / RAMP_S);
+    const travel = (speed * Math.max(MIN_PACE, this.pace) * dt) / 1000;
+    if (left <= travel || left < 0.5) {
+      this.pos = { ...target };
+      this.advance(now);
+    } else {
+      this.pos = { x: this.pos.x + (dx / left) * travel, y: this.pos.y + (dy / left) * travel };
+    }
+  }
+
+  private freeze(): void {
+    this.update({ state: 'SITTING', animation: 'sit', fx: null, say: null, moving: false });
+  }
+
+  private begin(activity: Activity, now: number): Running {
+    this.run = { activity, index: -1, endsAt: now, target: null };
+    this.advance(now);
+    return this.run;
+  }
+
+  private advance(now: number): void {
+    const { activity } = this.run;
+    for (let index = this.run.index + 1; index < activity.steps.length; index++) {
+      if (this.enter(activity, index, activity.steps[index]!, now)) return;
+    }
+    this.scheduler.finished(activity.id, now);
+    const next = this.scheduler.next(now, (a) => this.world.canMove() || !a.steps.some((s) => s.kind === 'move'));
+    this.begin(next, now);
+  }
+
+  /** Returns false when the step has nothing to do and should be skipped. */
+  private enter(activity: Activity, index: number, step: Step, now: number): boolean {
+    if (step.kind === 'anim') {
+      this.run = { activity, index, endsAt: now + between(this.rng, step.ms), target: null };
+      const say = step.say && this.world.canSpeak() ? (pick(this.rng, step.say) ?? null) : null;
+      this.update({ state: step.state, animation: step.animation, fx: step.fx ?? null, say, moving: false });
+      return true;
+    }
+    if (!this.world.canMove()) return false;
+    const area = this.world.area(this.pos);
+    const target = step.to ? clampTo(step.to, area) : pickTarget(this.pos, area, step.distance, step.vertical ?? 0, this.rng);
+    const dx = target.x - this.pos.x;
+    const dy = target.y - this.pos.y;
+    if (Math.hypot(dx, dy) < 12) return false;
+    this.run = { activity, index, endsAt: Infinity, target };
+    this.pace = 0;
+    const facing: Facing = Math.abs(dx) < 1 ? this.current.facing : dx < 0 ? 'left' : 'right';
+    const vertical = Math.abs(dy) > Math.abs(dx) * 1.2;
+    const animation = vertical ? (dy < 0 ? 'walk_up' : 'walk_down') : step.gait === 'run' ? 'run' : `walk_${facing}`;
+    this.update({ state: step.state, animation, facing, fx: step.fx ?? null, say: null, moving: true });
+    return true;
+  }
+
+  private update(patch: Partial<PetView>): void {
+    this.current = { ...this.current, ...patch, seq: this.current.seq + 1 };
+    this.onChange(this.current);
+  }
+}
+
+export { Priority };

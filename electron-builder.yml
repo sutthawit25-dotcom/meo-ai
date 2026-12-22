@@ -1,0 +1,26 @@
+appId: ai.meo.desktopcat
+productName: MEO AI
+copyright: MEO AI
+directories: { output: release }
+files:
+  - out/**
+  - package.json
+  - '!node_modules/**' # everything is bundled into out/
+extraResources:
+  - { from: assets, to: assets }
+electronLanguages: [en-US, th]
+win:
+  icon: assets/icons/icon.ico
+  target: [{ target: nsis, arch: [x64] }]
+  artifactName: MEO-AI-Setup-${version}.${ext}
+nsis:
+  oneClick: false
+  perMachine: false
+  allowToChangeInstallationDirectory: true
+  createDesktopShortcut: true
+  createStartMenuShortcut: true
+  shortcutName: MEO AI
+  runAfterFinish: true
+  deleteAppDataOnUninstall: false
+mac: { target: dmg, category: public.app-category.entertainment, icon: assets/icons/icon.png }
+linux: { target: AppImage, category: Utility, icon: assets/icons/icon.png }

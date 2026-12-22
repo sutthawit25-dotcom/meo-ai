@@ -1,0 +1,35 @@
+import type { CharacterManifest } from '@shared/character';
+import type { OverlayLayout } from '@shared/ipc';
+import type { Facing, Rect, Vec } from '@shared/pet';
+
+/** Room for the speech bubble and quick actions, in DIP. */
+export const UI_HEIGHT = 112;
+const MIN_WIDTH = 240;
+const SIDE = 16;
+const BELOW_FEET = 24; // lets the paws swing below the ground line while carried
+
+export interface WindowGeometry { width: number; height: number; foot: Vec; ui: OverlayLayout['ui'] }
+
+/** Window size and foot point. The UI strip moves under the cat when there is no room above it. */
+export function windowGeometry(m: CharacterManifest, scale: number, footY: number, workArea: Rect): WindowGeometry {
+  const spriteW = m.frame.width * scale;
+  const spriteH = m.frame.height * scale;
+  const width = Math.ceil(Math.max(MIN_WIDTH, spriteW + SIDE * 2));
+  const height = Math.ceil(spriteH + UI_HEIGHT) + BELOW_FEET;
+  const above = footY - m.origin.y * scale - UI_HEIGHT >= workArea.y;
+  const footInWindow = m.origin.y * scale + (above ? UI_HEIGHT : 0);
+  return { width, height, foot: { x: Math.round(width / 2), y: Math.round(footInWindow) }, ui: above ? 'above' : 'below' };
+}
+
+/** Where the feet are while the cursor holds the scruff. */
+export function footFromGrab(m: CharacterManifest, scale: number, cursor: Vec, facing: Facing): Vec {
+  const mirrored = (m.animations['dragged']?.facing ?? m.facing) !== facing;
+  const gx = (m.grab.x - m.origin.x) * scale;
+  return { x: cursor.x - (mirrored ? -gx : gx), y: cursor.y - (m.grab.y - m.origin.y) * scale };
+}
+
+/** Screen units per second that match the stride drawn in the sprite sheet. */
+export function groundSpeed(m: CharacterManifest, animation: string, scale: number): number {
+  const a = m.animations[animation];
+  return a?.stride ? (a.stride * a.fps * scale) / a.frames : 40 * scale;
+}

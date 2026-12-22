@@ -1,0 +1,46 @@
+import { z } from 'zod';
+import type { CharacterBundle } from './character';
+import type { PetView } from './pet';
+
+export const IPC = {
+  init: 'pet:init',
+  view: 'pet:view',
+  layout: 'pet:layout',
+  cursor: 'pet:cursor',
+  frame: 'pet:frame',
+  interactive: 'pet:interactive',
+  action: 'pet:action',
+  drag: 'pet:drag',
+  menu: 'pet:menu',
+  log: 'pet:log',
+} as const;
+
+export const actionSchema = z.enum(['pet', 'poke', 'feed', 'play', 'sleep', 'wake', 'jump']);
+export const dragSchema = z.enum(['start', 'end']);
+
+export interface OverlayLayout {
+  scale: number;
+  /** Foot point inside the window, in CSS pixels. */
+  foot: { x: number; y: number };
+  /** Side of the cat on which bubbles and buttons fit on screen. */
+  ui: 'above' | 'below';
+  clickThrough: boolean;
+  accessory: string | null;
+}
+
+export interface PetInit { bundle: CharacterBundle; layout: OverlayLayout; view: PetView }
+
+export interface MeoPetApi {
+  init(): Promise<PetInit>;
+  onView(fn: (view: PetView) => void): () => void;
+  onLayout(fn: (layout: OverlayLayout) => void): () => void;
+  onCursor(fn: (p: { x: number; y: number } | null) => void): () => void;
+  frame(): void;
+  setInteractive(on: boolean): void;
+  action(action: z.infer<typeof actionSchema>): void;
+  drag(phase: z.infer<typeof dragSchema>): void;
+  openMenu(): void;
+  log(message: string): void;
+  /** Horizontal screen position of the pet's window, used to feel how fast it is carried. */
+  windowX(): number;
+}

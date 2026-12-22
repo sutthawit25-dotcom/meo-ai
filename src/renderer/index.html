@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="th">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="description" content="MEO แมวลายสลิดพิกเซลที่อาศัยอยู่บนหน้าจอคอมของคุณ" />
+    <title>MEO AI – Your Little Desktop Cat</title>
+    <link rel="icon" href="./icons/icon.png" />
+    <link rel="stylesheet" href="./web/web.css" />
+  </head>
+  <body>
+    <main>
+      <header>
+        <h1>MEO</h1>
+        <p class="lead">แมวลายสลิดตัวเล็กที่อยู่บนหน้าจอคอมของคุณ ลองเล่นกับมันตรงนี้ได้เลย</p>
+        <p class="get">
+          <a class="button primary" id="download" href="https://github.com/sutthawit25-dotcom/meo-ai/releases/latest">ดาวน์โหลดสำหรับ Windows</a>
+          <a class="button" href="https://github.com/sutthawit25-dotcom/meo-ai">ดูโค้ดบน GitHub</a>
+        </p>
+      </header>
+      <ul class="tips" aria-label="วิธีเล่น">
+        <li><b>ถูหัว</b> เพื่อลูบ</li>
+        <li><b>ลากตัว</b> เพื่ออุ้ม</li>
+        <li><b>คลิกขวา</b> เพื่อให้อาหาร เล่น หรือพาเข้านอน</li>
+      </ul>
+      <p class="controls">
+        <button class="button" id="call" type="button">เรียก MEO</button>
+        <button class="button" id="outfit" type="button">ลองเครื่องแต่งตัว</button>
+        <span id="status" role="status">กำลังปลุก MEO…</span>
+      </p>
+    </main>
+    <div id="floor" aria-hidden="true"></div>
+    <iframe id="pet" title="แมว MEO"></iframe>
+    <script type="module" src="./web/main.ts"></script>
+  </body>
+</html>

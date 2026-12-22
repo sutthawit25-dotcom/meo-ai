@@ -1,0 +1,141 @@
+import { accessorySchema, characterManifestSchema, type CharacterBundle } from '@shared/character';
+import type { MeoPetApi, OverlayLayout } from '@shared/ipc';
+import type { PetView, Rect, Vec } from '@shared/pet';
+import { PetBrain } from '@services/pet/brain';
+import { clampTo, contains, footArea } from '@services/pet/roam';
+import { footFromGrab, groundSpeed, windowGeometry } from '@services/pet/windowGeometry';
+
+const ACCESSORIES = ['bell-bow', 'party-hat'];
+
+async function json(url: string): Promise<unknown> {
+  const res = await fetch(url);
+  if (!res.ok) throw new Error(`${url}: ${res.status}`);
+  return res.json();
+}
+
+export async function loadBundle(base: string): Promise<CharacterBundle> {
+  const dir = `${base}characters/meo/`;
+  const manifest = characterManifestSchema.parse(await json(`${dir}manifest.json`));
+  const files = [...Object.values(manifest.animations).map((a) => a.sheet), ...Object.values(manifest.fx).map((f) => f.file)];
+  const accessories = await Promise.all(ACCESSORIES.map(async (id) => {
+    const def = accessorySchema.parse(await json(`${base}accessories/${id}/accessory.json`));
+    return { def, image: `${base}accessories/${id}/${def.image}` };
+  }));
+  return { manifest, images: Object.fromEntries(files.map((f) => [f, dir + f])), accessories };
+}
+
+/** Plays the part of Electron's main process: an iframe is the pet's window and the page is the desktop. */
+export class WebHost {
+  readonly api: MeoPetApi;
+  private readonly brain: PetBrain;
+  private readonly views = new Set<(v: PetView) => void>();
+  private readonly layouts = new Set<(l: OverlayLayout) => void>();
+  private readonly cursors = new Set<(p: Vec | null) => void>();
+  private cursor: Vec = { x: -1, y: -1 };
+  private dragging = false;
+  private left = 0;
+  private layoutKey = '';
+  accessory: string | null = null;
+
+  constructor(private readonly frame: HTMLIFrameElement, private readonly bundle: CharacterBundle, private readonly scale: number, private readonly ground: () => number, touch: boolean) {
+    const area = this.area('bottom');
+    this.brain = new PetBrain({ x: area.x + area.width * 0.6, y: area.y + area.height }, {
+      area: () => this.area('bottom'),
+      speed: (a) => groundSpeed(bundle.manifest, a, scale),
+      canMove: () => true,
+      canSpeak: () => true,
+    }, performance.now(), (v) => this.views.forEach((fn) => fn(v)));
+
+    const subscribe = <T>(set: Set<T>) => (fn: T) => { set.add(fn); return () => { set.delete(fn); }; };
+    this.api = {
+      init: () => Promise.resolve({ bundle, layout: this.layout(), view: this.brain.view }),
+      onView: subscribe(this.views), onLayout: subscribe(this.layouts), onCursor: subscribe(this.cursors),
+      frame: () => this.tick(),
+      setInteractive: (on) => { frame.style.pointerEvents = on || touch ? 'auto' : 'none'; },
+      action: (a) => { this.brain.act(a, performance.now()); },
+      drag: (phase) => (phase === 'start' ? this.startDrag() : this.endDrag()),
+      openMenu: () => { document.querySelector<HTMLElement>('#outfit')?.click(); },
+      log: (m) => console.error('[pet]', m),
+      windowX: () => this.left,
+    };
+    frame.style.pointerEvents = touch ? 'auto' : 'none';
+    window.addEventListener('pointermove', (e) => this.trackCursor(e.clientX, e.clientY));
+    window.addEventListener('resize', () => { this.brain.interruptMove(performance.now()); this.brain.moveTo(clampTo(this.brain.position, this.area('full'))); this.place(); });
+    setInterval(() => this.poll(), 60);
+    this.place();
+  }
+
+  /** The iframe swallows mouse events while it is interactive, so its own events are followed too. */
+  watchFrame(): void {
+    this.frame.contentWindow?.addEventListener('pointermove', (e) => {
+      const b = this.frame.getBoundingClientRect();
+      this.trackCursor(e.clientX + b.left, e.clientY + b.top);
+    }, true);
+  }
+
+  call(): void {
+    const { x, y, width, height } = this.area('bottom');
+    this.brain.call({ x: x + width / 2, y: y + height }, performance.now());
+  }
+
+  setAccessory(id: string | null): void { this.accessory = id; this.place(); }
+
+  private trackCursor(x: number, y: number): void {
+    this.cursor = { x, y };
+    if (this.dragging) this.tick();
+  }
+
+  private poll(): void {
+    this.tick();
+    if (this.dragging) return;
+    const b = this.frame.getBoundingClientRect();
+    if (contains(b, this.cursor)) this.cursors.forEach((fn) => fn({ x: this.cursor.x - b.left, y: this.cursor.y - b.top }));
+    else this.api.setInteractive(false);
+  }
+
+  private tick(): void {
+    if (this.dragging) this.brain.moveTo(footFromGrab(this.bundle.manifest, this.scale, this.cursor, this.brain.view.facing));
+    else this.brain.tick(performance.now());
+    this.place();
+  }
+
+  private startDrag(): void { this.dragging = true; this.brain.startDrag(); this.tick(); }
+  private endDrag(): void {
+    if (!this.dragging) return;
+    this.dragging = false;
+    this.brain.moveTo(clampTo(this.brain.position, this.area('full')));
+    this.brain.endDrag(performance.now());
+    this.place();
+  }
+
+  private desk(): Rect { return { x: 0, y: 0, width: document.documentElement.clientWidth, height: this.ground() }; }
+  private area(roam: 'bottom' | 'full'): Rect {
+    const { frame, origin } = this.bundle.manifest;
+    const a = footArea(this.desk(), { halfWidth: (frame.width * this.scale) / 2, height: origin.y * this.scale }, roam);
+    if (roam === 'full') return a;
+    const height = Math.min(a.height, 70);
+    return { ...a, y: a.y + a.height - height, height };
+  }
+
+  private geometry() { return windowGeometry(this.bundle.manifest, this.scale, this.brain.position.y, this.desk()); }
+  private layout(): OverlayLayout {
+    const g = this.geometry();
+    return { scale: this.scale, foot: g.foot, ui: g.ui, clickThrough: false, accessory: this.accessory };
+  }
+
+  private place(): void {
+    const p = this.brain.position;
+    const g = this.geometry();
+    this.left = Math.round(p.x) - g.foot.x;
+    const { style } = this.frame;
+    style.width = `${g.width}px`;
+    style.height = `${g.height}px`;
+    style.transform = `translate(${this.left}px, ${Math.round(p.y) - g.foot.y}px)`;
+    const layout = this.layout();
+    const key = JSON.stringify(layout);
+    if (key !== this.layoutKey) {
+      this.layoutKey = key;
+      this.layouts.forEach((fn) => fn(layout));
+    }
+  }
+}

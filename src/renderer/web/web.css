@@ -1,0 +1,26 @@
+:root { --ink: #4a3529; --cream: #fff6e6; --orange: #f2a65a; --butter: #ffe3a3; --floor: 96px; }
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body {
+  color: var(--ink); overflow: hidden;
+  background: linear-gradient(#cfe6f1, #fdeccb 78%);
+  font: 17px/1.6 'Leelawadee UI', 'Noto Sans Thai', 'Sukhumvit Set', 'Thonburi', system-ui, sans-serif;
+}
+main { max-width: 620px; padding: clamp(24px, 7vh, 72px) clamp(20px, 7vw, 96px); }
+h1 { margin: 0; font: 700 clamp(56px, 11vw, 104px)/1 ui-monospace, Consolas, monospace; letter-spacing: 0.04em; }
+.lead { margin: 12px 0 24px; font-size: 20px; text-wrap: balance; }
+.get, .controls { display: flex; flex-wrap: wrap; gap: 16px; margin: 0; padding: 4px; }
+.button {
+  display: inline-block; padding: 8px 18px; border: 0; color: var(--ink); background: var(--cream);
+  font: inherit; font-weight: 600; text-decoration: none; cursor: pointer;
+  box-shadow: 0 -4px var(--ink), 0 4px var(--ink), -4px 0 var(--ink), 4px 0 var(--ink);
+}
+.button:hover { background: var(--butter); }
+.button.primary { background: var(--orange); }
+.button.primary:hover { background: #f7b878; }
+.button:focus-visible { outline: 3px solid #2d6da8; outline-offset: 7px; }
+.tips { margin: 28px 0 20px; padding: 0; list-style: none; }
+#status { align-self: center; }
+#floor { position: fixed; inset: auto 0 0; height: var(--floor); background: #d9a066; box-shadow: inset 0 4px var(--ink), inset 0 12px #eebc85; }
+#pet { position: fixed; top: 0; left: 0; border: 0; background: transparent; color-scheme: normal; will-change: transform; }
+@media (max-height: 640px) { .tips { margin: 14px 0 10px; } main { padding-top: 18px; } }
