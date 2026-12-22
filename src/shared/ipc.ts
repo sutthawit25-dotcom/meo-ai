@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import type { CharacterBundle } from './character';
+import type { CharacterBundle, CharacterInfo } from './character';
 import type { PetView } from './pet';
 
 export const IPC = {
@@ -13,6 +13,8 @@ export const IPC = {
   drag: 'pet:drag',
   menu: 'pet:menu',
   log: 'pet:log',
+  character: 'pet:character',
+  select: 'pet:select',
 } as const;
 
 export const actionSchema = z.enum(['pet', 'poke', 'feed', 'play', 'sleep', 'wake', 'jump']);
@@ -28,7 +30,7 @@ export interface OverlayLayout {
   accessory: string | null;
 }
 
-export interface PetInit { bundle: CharacterBundle; layout: OverlayLayout; view: PetView }
+export interface PetInit { bundle: CharacterBundle; characters: CharacterInfo[]; layout: OverlayLayout; view: PetView }
 
 export interface MeoPetApi {
   init(): Promise<PetInit>;
@@ -40,6 +42,9 @@ export interface MeoPetApi {
   action(action: z.infer<typeof actionSchema>): void;
   drag(phase: z.infer<typeof dragSchema>): void;
   openMenu(): void;
+  selectCharacter(id: string): void;
+  /** Another cat was chosen: call init() again. */
+  onCharacter(fn: () => void): () => void;
   log(message: string): void;
   /** Horizontal screen position of the pet's window, used to feel how fast it is carried. */
   windowX(): number;

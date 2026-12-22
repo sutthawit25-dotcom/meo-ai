@@ -44,6 +44,10 @@ export const characterManifestSchema = z
     id: z.string().regex(/^[\w-]+$/),
     name: z.string().min(1),
     version: z.number().int(),
+    /** Position in the cat picker. */
+    order: z.number().default(100),
+    /** Small face shown in the cat picker. */
+    icon: file,
     frame: z.object({ width: z.number().int().positive(), height: z.number().int().positive() }),
     /** Where the feet stand inside a frame. */
     origin: point,
@@ -86,6 +90,9 @@ export const accessorySchema = z.object({
   hideIn: z.array(z.string()).default([]),
 });
 export type Accessory = z.infer<typeof accessorySchema>;
+
+/** One entry of the cat picker. */
+export interface CharacterInfo { id: string; name: string; icon: string }
 
 export interface CharacterBundle {
   manifest: CharacterManifest;

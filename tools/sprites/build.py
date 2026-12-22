@@ -9,7 +9,6 @@ import numpy as np
 from PIL import Image
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-OUT = os.path.join(HERE, '..', '..', 'assets', 'characters', 'meo')
 W, H, BASE, CX = 96, 72, 70, 48          # frame size, ground line, centre column
 INK = np.array([10, 8, 8, 255], 'uint8')
 CREAM = np.array([252, 239, 228, 255], 'uint8')
@@ -121,7 +120,10 @@ TAILS = {
 }
 
 
-def rig(name, bob=0.0, sway=0.0, tilt=0.0, tail=0.0, curl=0.0, squash=0.0, lean=0.0, lift=0.0, blobs=(), src=None):
+TAIL_EXTRA = {}   # more boxes for tails that do not fit in one
+
+
+def rig(name, bob=0.0, sway=0.0, tilt=0.0, tail=0.0, curl=0.0, squash=0.0, lean=0.0, lift=0.0, blobs=(), src=None, extra=None):
     """One frame of a pose. Units are sprite pixels.
     bob/sway: head offset, fading to zero at the feet.  tilt: head rotation.  tail/curl: tail angle at base/tip (deg).
     squash: >0 flattens, <0 stretches (fraction).  lean: horizontal shear.  lift: whole cat off the ground.
@@ -132,6 +134,7 @@ def rig(name, bob=0.0, sway=0.0, tilt=0.0, tail=0.0, curl=0.0, squash=0.0, lean=
     if name in TAILS and (tail or curl):
         x0, y0, x1, y1, (pvx, pvy) = TAILS[name]
         m = (XX >= x0 + ox) & (XX < x1 + ox) & (YY >= y0 + oy) & (YY < y1 + oy)
+        for a0, b0, a1, b1 in TAIL_EXTRA.get(name, ()): m |= (XX >= a0 + ox) & (XX < a1 + ox) & (YY >= b0 + oy) & (YY < b1 + oy)
         tail_layer = np.where(m[..., None], px, 0).astype('uint8'); px = np.where(m[..., None], 0, px).astype('uint8')
     # head/upper body weight: 0 at the feet, 1 from the neck up
     w = smooth((foot - YY) / max(1, foot - neck)); hw = smooth((neck + 4 - YY) / 10)
@@ -142,6 +145,8 @@ def rig(name, bob=0.0, sway=0.0, tilt=0.0, tail=0.0, curl=0.0, squash=0.0, lean=
     for bx, by, r, bdx, bdy in blobs:
         g = np.exp(-(((XX - bx - ox) ** 2 + (YY - by - oy) ** 2) / (r * r)) ** 1.5)
         dx = dx + g * bdx; dy = dy + g * bdy
+    if extra is not None:
+        ex, ey = extra(f); dx = dx + ex; dy = dy + ey
     out = warp_px(px, dx, dy)
     if tail_layer is not None:
         PX, PY = pvx + ox, pvy + oy; ix, iy = int(np.clip(PX, 0, W - 1)), int(np.clip(PY, 0, H - 1))
@@ -434,28 +439,40 @@ def build():
     return A
 
 
-def main():
-    A = build(); os.makedirs(os.path.join(OUT, 'fx'), exist_ok=True)
-    man = dict(id='meo', name='MEO', version=1, frame=dict(width=W, height=H), origin=dict(x=CX, y=BASE), grab=dict(x=68, y=25), facing='right', animations={}, bridges=[
-        dict(**{'from': 'sleep', 'to': '*'}, via='stretch', frames=[7, 5, 3, 1], fps=18),
-        dict(**{'from': '*', 'to': 'sleep'}, via='stretch', frames=[1, 3, 5, 7], fps=16),
-        dict(**{'from': 'walk_left', 'to': 'walk_right'}, via='walk_down', frames=[0, 1], fps=16),
-        dict(**{'from': 'walk_right', 'to': 'walk_left'}, via='walk_down', frames=[0, 1], fps=16),
-    ], fx={})
+BRIDGES = [('sleep', '*', 'stretch', [7, 5, 3, 1], 18), ('*', 'sleep', 'stretch', [1, 3, 5, 7], 16),
+           ('walk_left', 'walk_right', 'walk_down', [0, 1], 16), ('walk_right', 'walk_left', 'walk_down', [0, 1], 16)]
+
+
+def save(A, cid, name, order, grab):
+    """Writes the sheets and manifest of one character."""
+    out = os.path.join(HERE, '..', '..', 'assets', 'characters', cid); os.makedirs(os.path.join(out, 'fx'), exist_ok=True)
+    man = dict(id=cid, name=name, order=order, version=1, frame=dict(width=W, height=H), origin=dict(x=CX, y=BASE), grab=dict(x=grab[0], y=grab[1]), facing='right',
+               animations={}, bridges=[{'from': a, 'to': b, 'via': v, 'frames': f, 'fps': r} for a, b, v, f, r in BRIDGES], fx={})
     for n, a in A.items():
         fr = a.pop('frames')
         for f in fr:
             m = f.px[..., 3] > 0
-            assert not (m[0].any() or m[-1].any() or m[:, 0].any() or m[:, -1].any()), f'{n} touches the frame edge'
-        Image.fromarray(np.concatenate([f.px for f in fr], 1)).save(os.path.join(OUT, n + '.png'))
+            assert not (m[0].any() or m[-1].any() or m[:, 0].any() or m[:, -1].any()), f'{cid}/{n} touches the frame edge'
+        Image.fromarray(np.concatenate([f.px for f in fr], 1)).save(os.path.join(out, n + '.png'))
         man['animations'][n] = dict(sheet=n + '.png', frames=len(fr), **a,
             anchors=[dict(head=[*map(int, f.head)], neck=[*map(int, f.neck)], tilt=f.tilt) for f in fr])
     for fn in sorted(os.listdir(os.path.join(HERE, 'keyposes'))):
         if fn.startswith('fx_'):
-            im = Image.open(os.path.join(HERE, 'keyposes', fn)); im.save(os.path.join(OUT, 'fx', fn[3:]))
+            im = Image.open(os.path.join(HERE, 'keyposes', fn)); im.save(os.path.join(out, 'fx', fn[3:]))
             man['fx'][fn[3:-4]] = dict(file='fx/' + fn[3:], width=im.width, height=im.height)
-    json.dump(man, open(os.path.join(OUT, 'manifest.json'), 'w'), indent=1)
-    print({k: v['frames'] for k, v in man['animations'].items() if not k.endswith(('_half', '_closed'))})
+    # face for menus
+    f = Image.open(os.path.join(out, 'idle.png')).crop((0, 0, W, H)); y0 = f.getbbox()[1]; hx, _ = man['animations']['idle']['anchors'][0]['head']
+    f.crop((hx - 22, y0 - 1, hx + 22, y0 + 39)).save(os.path.join(out, 'icon.png')); man['icon'] = 'icon.png'
+    json.dump(man, open(os.path.join(out, 'manifest.json'), 'w'), ensure_ascii=False, indent=1)
+    index = os.path.join(out, '..', 'index.json')
+    cats = {c['id']: c for c in (json.load(open(index)) if os.path.exists(index) else [])}
+    cats[cid] = dict(id=cid, name=name, order=order, icon=f'{cid}/icon.png')
+    json.dump(sorted(cats.values(), key=lambda c: c['order']), open(index, 'w'), ensure_ascii=False, indent=1)
+    print(cid, sum(1 for k in man['animations'] if not k.endswith(('_half', '_closed'))), 'animations', sum(v['frames'] for v in man['animations'].values()), 'frames')
+
+
+def main(): save(build(), 'meo', 'MEO', 0, (68, 25))
+
 
 if __name__ == '__main__':
     main()

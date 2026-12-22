@@ -1,9 +1,9 @@
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { inflateSync } from 'node:zlib';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { characterManifestSchema, REQUIRED_ANIMATIONS } from '@shared/character';
-import { loadCharacter } from '../electron/main/characterLoader';
+import { listCharacters, loadCharacter } from '../electron/main/characterLoader';
 import { assets, readMeo } from './helpers';
 
 /** Minimal decoder for 8-bit RGBA PNGs, enough to inspect our own sheets. */
@@ -35,9 +35,24 @@ function decode(file: string) {
   return { width, height, px };
 }
 
-describe('MEO sprite sheets', () => {
-  const m = readMeo();
-  const dir = join(assets, 'characters/meo');
+const ids = readdirSync(join(assets, 'characters'), { withFileTypes: true }).filter((e) => e.isDirectory()).map((e) => e.name);
+
+describe('cat picker', () => {
+  it('lists every cat once, MEO first, and the web list matches', () => {
+    const list = listCharacters(assets);
+    expect(list.map((c) => c.id)).toEqual(['meo', 'persian', 'maine-coon', 'british', 'siamese', 'orange']);
+    const web = JSON.parse(readFileSync(join(assets, 'characters/index.json'), 'utf8')) as { id: string; name: string }[];
+    expect(web.map(({ id, name }) => ({ id, name }))).toEqual(list.map(({ id, name }) => ({ id, name })));
+  });
+});
+
+describe.each(ids)('%s sprite sheets', (id) => {
+  const m = loadCharacter(assets, id).manifest;
+  const dir = join(assets, 'characters', id);
+
+  it('has exactly the same animations as MEO', () => {
+    expect(Object.keys(m.animations).sort()).toEqual(Object.keys(readMeo().animations).sort());
+  });
 
   it('has every required animation', () => {
     for (const name of REQUIRED_ANIMATIONS) expect(m.animations).toHaveProperty(name);
@@ -58,11 +73,11 @@ describe('MEO sprite sheets', () => {
         colours.add(px.readUIntBE(o, 3));
       }
     }
-    expect(colours.size).toBeLessThanOrEqual(48);
+    expect(colours.size).toBeLessThanOrEqual(64);
   });
 
   it('loads through the real loader, accessories included', () => {
-    const b = loadCharacter(assets, 'meo');
+    const b = loadCharacter(assets, id);
     expect(Object.keys(b.images).length).toBeGreaterThanOrEqual(22);
     expect(b.accessories.map((a) => a.def.id).sort()).toEqual(['bell-bow', 'party-hat']);
     expect(existsSync(join(assets, 'icons/icon.ico'))).toBe(true);

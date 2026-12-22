@@ -1,13 +1,13 @@
 import { ipcMain, type BrowserWindow, type IpcMainEvent, type IpcMainInvokeEvent } from 'electron';
 import { z } from 'zod';
-import type { CharacterBundle } from '@shared/character';
+import type { CharacterBundle, CharacterInfo } from '@shared/character';
 import { actionSchema, dragSchema, IPC, type PetInit } from '@shared/ipc';
 import type { PetController } from './petController';
 
-interface Deps { win: BrowserWindow; controller: PetController; bundle: CharacterBundle; openMenu: () => void }
+interface Deps { win: BrowserWindow; controller: PetController; bundle: () => CharacterBundle; characters: CharacterInfo[]; select: (id: string) => void; openMenu: () => void }
 
 /** All renderer input is checked: right window, right shape. */
-export function registerPetIpc({ win, controller, bundle, openMenu }: Deps): void {
+export function registerPetIpc({ win, controller, bundle, characters, select, openMenu }: Deps): void {
   const trusted = (e: IpcMainEvent | IpcMainInvokeEvent): boolean => !win.isDestroyed() && e.sender === win.webContents;
   const on = <T>(channel: string, schema: z.ZodType<T>, fn: (value: T) => void): void => {
     ipcMain.on(channel, (event, raw: unknown) => {
@@ -20,12 +20,13 @@ export function registerPetIpc({ win, controller, bundle, openMenu }: Deps): voi
 
   ipcMain.handle(IPC.init, (event): PetInit => {
     if (!trusted(event)) throw new Error('untrusted sender');
-    return { bundle, layout: controller.layout(), view: controller.view };
+    return { bundle: bundle(), characters, layout: controller.layout(), view: controller.view };
   });
   on(IPC.frame, z.undefined(), () => controller.tick());
   on(IPC.interactive, z.boolean(), (v) => controller.setInteractive(v));
   on(IPC.action, actionSchema, (a) => controller.act(a));
   on(IPC.drag, dragSchema, (p) => (p === 'start' ? controller.startDrag() : controller.endDrag()));
+  on(IPC.select, z.enum(characters.map((c) => c.id)), select);
   on(IPC.menu, z.undefined(), openMenu);
   on(IPC.log, z.string().max(2000), (m) => console.error('[overlay]', m));
 }

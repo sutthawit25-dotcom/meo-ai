@@ -1,9 +1,9 @@
 import type { CharacterBundle } from '@shared/character';
 import type { PetState, UserAction } from '@shared/pet';
 
-interface Props { bundle: CharacterBundle; state: PetState; onAction: (a: UserAction) => void; onMore: () => void }
+interface Props { bundle: CharacterBundle; state: PetState; onAction: (a: UserAction) => void; onPickCat: () => void; onMore: () => void }
 
-export function QuickActions({ bundle, state, onAction, onMore }: Props) {
+export function QuickActions({ bundle, state, onAction, onPickCat, onMore }: Props) {
   const asleep = state === 'SLEEPING';
   const items: { action: UserAction; label: string; icon: string }[] = [
     { action: 'pet', label: 'ลูบ', icon: 'heart' },
@@ -16,13 +16,17 @@ export function QuickActions({ bundle, state, onAction, onMore }: Props) {
       {items.map(({ action, label, icon }) => {
         const file = bundle.manifest.fx[icon]?.file;
         return (
-          <button key={action} type="button" onClick={() => onAction(action)} className="pixel-box flex h-11 w-9 cursor-pointer flex-col items-center justify-center gap-0.5 text-[10px] leading-none font-medium">
+          <button key={action} type="button" onClick={() => onAction(action)} className="pixel-box flex h-11 w-8 cursor-pointer flex-col items-center justify-center gap-0.5 text-[10px] leading-none font-medium">
             {file && <img src={bundle.images[file]} alt="" draggable={false} className="pixel-img h-5 max-w-8 object-contain" />}
             {label}
           </button>
         );
       })}
-      <button type="button" onClick={onMore} aria-label="เมนูเพิ่มเติม" className="pixel-box h-11 w-6 cursor-pointer text-base leading-none font-bold">⋮</button>
+      <button type="button" onClick={onPickCat} className="pixel-box flex h-11 w-8 cursor-pointer flex-col items-center justify-center gap-0.5 text-[10px] leading-none font-medium">
+        <img src={bundle.images[bundle.manifest.icon]} alt="" draggable={false} className="pixel-img h-5 max-w-8 object-contain" />
+        แมว
+      </button>
+      <button type="button" onClick={onMore} aria-label="เมนูเพิ่มเติม" className="pixel-box h-11 w-5 cursor-pointer text-base leading-none font-bold">⋮</button>
     </div>
   );
 }

@@ -4,6 +4,7 @@ import type { PetView, UserAction } from '@shared/pet';
 import { PetStage } from './petStage';
 import { QuickActions } from './QuickActions';
 import { SpeechBubble } from './SpeechBubble';
+import { CatPicker } from './CatPicker';
 import { petApi } from './api';
 import { usePointer } from './usePointer';
 
@@ -42,7 +43,8 @@ export function PetOverlay({ init }: { init: PetInit }) {
     };
   }, [api, init]);
 
-  const toggleMenu = useCallback(() => setMenu((m) => (m ? 0 : Date.now())), []);
+  const [picking, setPicking] = useState(false);
+  const toggleMenu = useCallback(() => { setPicking(false); setMenu((m) => (m ? 0 : Date.now())); }, []);
   usePointer({ api, stage, host, onMenu: toggleMenu });
 
   const dragged = view.state === 'DRAGGED';
@@ -55,7 +57,9 @@ export function PetOverlay({ init }: { init: PetInit }) {
 
   const act = (action: UserAction): void => { api.action(action); setMenu(0); };
   const below = layout.ui === 'below';
-  const spriteTop = layout.foot.y - init.bundle.manifest.origin.y * layout.scale;
+  // Just above the ears of this cat (with room for a hop), whatever the frame size.
+  const { origin, animations } = init.bundle.manifest;
+  const spriteTop = layout.foot.y - Math.min(origin.y, origin.y - animations['idle']!.anchors[0]!.head[1] + 18) * layout.scale;
 
   return (
     <div ref={host} className="font-pet relative h-full w-full">
@@ -64,7 +68,9 @@ export function PetOverlay({ init }: { init: PetInit }) {
         style={below ? { top: layout.foot.y + 10, bottom: 0 } : { top: 0, height: Math.max(0, spriteTop + 2) }}
       >
         {menu && !view.paused ? (
-          <div className="pointer-events-auto"><QuickActions bundle={init.bundle} state={view.state} onAction={act} onMore={() => { setMenu(0); api.openMenu(); }} /></div>
+          <div className="pointer-events-auto">{picking
+            ? <CatPicker characters={init.characters} current={init.bundle.manifest.id} onPick={(id) => { setMenu(0); api.selectCharacter(id); }} />
+            : <QuickActions bundle={init.bundle} state={view.state} onAction={act} onPickCat={() => { setPicking(true); setMenu(Date.now()); }} onMore={() => { setMenu(0); api.openMenu(); }} />}</div>
         ) : view.say ? <SpeechBubble text={view.say} /> : null}
       </div>
     </div>

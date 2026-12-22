@@ -23,11 +23,11 @@ export class PetController {
   private layoutKey = '';
   private boundsKey = '';
 
-  constructor(private readonly win: BrowserWindow, private readonly manifest: CharacterManifest, private readonly settings: SettingsStore) {
+  constructor(private readonly win: BrowserWindow, private manifest: CharacterManifest, private readonly settings: SettingsStore) {
     const start = this.restorePosition();
     this.brain = new PetBrain(start, {
       area: (from) => this.roamArea(from),
-      speed: (animation) => groundSpeed(manifest, animation, this.settings.get().scale),
+      speed: (animation) => groundSpeed(this.manifest, animation, this.settings.get().scale),
       canMove: () => !this.settings.get().locked,
       canSpeak: () => this.settings.get().speech,
     }, Date.now(), (view) => this.send(IPC.view, view));
@@ -78,6 +78,16 @@ export class PetController {
   }
 
   act(action: UserAction): void { this.brain.act(action, Date.now()); }
+
+  /** Swaps the cat in place; the new one keeps the position and says hello. */
+  setCharacter(manifest: CharacterManifest): void {
+    this.endDrag();
+    this.setInteractive(false);
+    this.manifest = manifest;
+    this.keepOnScreen();
+    this.brain.greet(Date.now());
+    this.send(IPC.character, null);
+  }
 
   callToCursor(): void {
     const c = screen.getCursorScreenPoint();

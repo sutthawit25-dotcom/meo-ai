@@ -3,7 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <meta name="description" content="MEO แมวลายสลิดพิกเซลที่อาศัยอยู่บนหน้าจอคอมของคุณ" />
+    <meta name="description" content="แมวพิกเซล 6 ตัวที่อาศัยอยู่บนหน้าจอคอมของคุณ" />
     <title>MEO AI – Your Little Desktop Cat</title>
     <link rel="icon" href="./icons/icon.png" />
     <link rel="stylesheet" href="./web/web.css" />
@@ -12,7 +12,7 @@
     <main>
       <header>
         <h1>MEO</h1>
-        <p class="lead">แมวลายสลิดตัวเล็กที่อยู่บนหน้าจอคอมของคุณ ลองเล่นกับมันตรงนี้ได้เลย</p>
+        <p class="lead">แมวตัวเล็กที่อยู่บนหน้าจอคอมของคุณ เลือกตัวที่ชอบแล้วลองเล่นตรงนี้ได้เลย</p>
         <p class="get">
           <a class="button primary" id="download" href="https://github.com/sutthawit25-dotcom/meo-ai/releases/latest">ดาวน์โหลดสำหรับ Windows</a>
           <a class="button" href="https://github.com/sutthawit25-dotcom/meo-ai">ดูโค้ดบน GitHub</a>
@@ -23,8 +23,9 @@
         <li><b>ลากตัว</b> เพื่ออุ้ม</li>
         <li><b>คลิกขวา</b> เพื่อให้อาหาร เล่น หรือพาเข้านอน</li>
       </ul>
+      <div class="cats" id="cats" role="group" aria-label="เลือกแมว"></div>
       <p class="controls">
-        <button class="button" id="call" type="button">เรียก MEO</button>
+        <button class="button" id="call" type="button">เรียกแมว</button>
         <button class="button" id="outfit" type="button">ลองเครื่องแต่งตัว</button>
         <span id="status" role="status">กำลังปลุก MEO…</span>
       </p>

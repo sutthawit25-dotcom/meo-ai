@@ -1,0 +1,38 @@
+[
+ {
+  "id": "meo",
+  "name": "MEO",
+  "order": 0,
+  "icon": "meo/icon.png"
+ },
+ {
+  "id": "persian",
+  "name": "เปอร์เซีย",
+  "order": 1,
+  "icon": "persian/icon.png"
+ },
+ {
+  "id": "maine-coon",
+  "name": "เมนคูน",
+  "order": 2,
+  "icon": "maine-coon/icon.png"
+ },
+ {
+  "id": "british",
+  "name": "บริติชชอร์ตแฮร์",
+  "order": 3,
+  "icon": "british/icon.png"
+ },
+ {
+  "id": "siamese",
+  "name": "วิเชียรมาศ",
+  "order": 4,
+  "icon": "siamese/icon.png"
+ },
+ {
+  "id": "orange",
+  "name": "แมวส้ม",
+  "order": 5,
+  "icon": "orange/icon.png"
+ }
+]

@@ -1,4 +1,5 @@
-import { accessorySchema, characterManifestSchema, type CharacterBundle } from '@shared/character';
+import { accessorySchema, characterManifestSchema, type CharacterBundle, type CharacterInfo } from '@shared/character';
+import { z } from 'zod';
 import type { MeoPetApi, OverlayLayout } from '@shared/ipc';
 import type { PetView, Rect, Vec } from '@shared/pet';
 import { PetBrain } from '@services/pet/brain';
@@ -13,10 +14,15 @@ async function json(url: string): Promise<unknown> {
   return res.json();
 }
 
-export async function loadBundle(base: string): Promise<CharacterBundle> {
-  const dir = `${base}characters/meo/`;
+export async function loadCharacterList(base: string): Promise<CharacterInfo[]> {
+  const list = z.array(z.object({ id: z.string(), name: z.string(), icon: z.string() })).parse(await json(`${base}characters/index.json`));
+  return list.map((c) => ({ ...c, icon: `${base}characters/${c.icon}` }));
+}
+
+export async function loadBundle(base: string, id: string): Promise<CharacterBundle> {
+  const dir = `${base}characters/${id}/`;
   const manifest = characterManifestSchema.parse(await json(`${dir}manifest.json`));
-  const files = [...Object.values(manifest.animations).map((a) => a.sheet), ...Object.values(manifest.fx).map((f) => f.file)];
+  const files = [manifest.icon, ...Object.values(manifest.animations).map((a) => a.sheet), ...Object.values(manifest.fx).map((f) => f.file)];
   const accessories = await Promise.all(ACCESSORIES.map(async (id) => {
     const def = accessorySchema.parse(await json(`${base}accessories/${id}/accessory.json`));
     return { def, image: `${base}accessories/${id}/${def.image}` };
@@ -31,29 +37,31 @@ export class WebHost {
   private readonly views = new Set<(v: PetView) => void>();
   private readonly layouts = new Set<(l: OverlayLayout) => void>();
   private readonly cursors = new Set<(p: Vec | null) => void>();
+  private readonly swaps = new Set<() => void>();
   private cursor: Vec = { x: -1, y: -1 };
   private dragging = false;
   private left = 0;
   private layoutKey = '';
   accessory: string | null = null;
 
-  constructor(private readonly frame: HTMLIFrameElement, private readonly bundle: CharacterBundle, private readonly scale: number, private readonly ground: () => number, touch: boolean) {
+  constructor(private readonly frame: HTMLIFrameElement, private bundle: CharacterBundle, private readonly characters: CharacterInfo[], private readonly onSelect: (id: string) => void, private readonly scale: number, private readonly ground: () => number, touch: boolean) {
     const area = this.area('bottom');
     this.brain = new PetBrain({ x: area.x + area.width * 0.6, y: area.y + area.height }, {
       area: () => this.area('bottom'),
-      speed: (a) => groundSpeed(bundle.manifest, a, scale),
+      speed: (a) => groundSpeed(this.bundle.manifest, a, scale),
       canMove: () => true,
       canSpeak: () => true,
     }, performance.now(), (v) => this.views.forEach((fn) => fn(v)));
 
     const subscribe = <T>(set: Set<T>) => (fn: T) => { set.add(fn); return () => { set.delete(fn); }; };
     this.api = {
-      init: () => Promise.resolve({ bundle, layout: this.layout(), view: this.brain.view }),
+      init: () => Promise.resolve({ bundle: this.bundle, characters: this.characters, layout: this.layout(), view: this.brain.view }),
       onView: subscribe(this.views), onLayout: subscribe(this.layouts), onCursor: subscribe(this.cursors),
       frame: () => this.tick(),
       setInteractive: (on) => { frame.style.pointerEvents = on || touch ? 'auto' : 'none'; },
       action: (a) => { this.brain.act(a, performance.now()); },
       drag: (phase) => (phase === 'start' ? this.startDrag() : this.endDrag()),
+      onCharacter: subscribe(this.swaps), selectCharacter: (id) => this.onSelect(id),
       openMenu: () => { document.querySelector<HTMLElement>('#outfit')?.click(); },
       log: (m) => console.error('[pet]', m),
       windowX: () => this.left,
@@ -76,6 +84,15 @@ export class WebHost {
   call(): void {
     const { x, y, width, height } = this.area('bottom');
     this.brain.call({ x: x + width / 2, y: y + height }, performance.now());
+  }
+
+  setCharacter(bundle: CharacterBundle): void {
+    this.endDrag();
+    this.bundle = bundle;
+    this.brain.moveTo(clampTo(this.brain.position, this.area('full')));
+    this.brain.greet(performance.now());
+    this.place();
+    this.swaps.forEach((fn) => fn());
   }
 
   setAccessory(id: string | null): void { this.accessory = id; this.place(); }

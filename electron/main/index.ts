@@ -1,6 +1,6 @@
 import { join } from 'node:path';
 import { app, dialog, powerMonitor, session } from 'electron';
-import { loadCharacter } from './characterLoader';
+import { listCharacters, loadCharacter } from './characterLoader';
 import { registerPetIpc } from './ipc';
 import { PetController } from './petController';
 import { createPetWindow, loadPetPage } from './petWindow';
@@ -12,15 +12,26 @@ const MAX_CRASH_RELOADS = 3;
 
 async function main(): Promise<void> {
   const settings = new SettingsStore(join(app.getPath('userData'), 'settings.json'));
-  const bundle = loadCharacter(assetsRoot, settings.get().character);
+  const characters = listCharacters(assetsRoot);
+  if (!characters.some((c) => c.id === settings.get().character)) settings.set({ character: characters[0]?.id ?? 'meo' });
+  let bundle = loadCharacter(assetsRoot, settings.get().character);
   session.defaultSession.setSpellCheckerEnabled(false); // MEO makes no network requests
   const win = createPetWindow(settings.get().alwaysOnTop);
   const controller = new PetController(win, bundle.manifest, settings);
   const icon = join(assetsRoot, 'icons', process.platform === 'win32' ? 'icon.ico' : 'tray.png');
-  const tray = new PetTray(icon, settings, controller, bundle);
-  registerPetIpc({ win, controller, bundle, openMenu: () => tray.popup() });
+  const tray = new PetTray(icon, settings, controller, bundle.accessories, characters);
+  registerPetIpc({ win, controller, bundle: () => bundle, characters, select: (character) => settings.set({ character }), openMenu: () => tray.popup() });
 
   settings.onChange((next, prev) => {
+    if (next.character !== prev.character) {
+      try {
+        bundle = loadCharacter(assetsRoot, next.character);
+        controller.setCharacter(bundle.manifest);
+      } catch (error) {
+        console.error('[character]', error);
+        settings.set({ character: prev.character });
+      }
+    }
     if (next.visible !== prev.visible) {
       if (next.visible) win.showInactive();
       else win.hide();
@@ -53,6 +64,7 @@ async function main(): Promise<void> {
   if (settings.get().visible) win.showInactive();
 }
 
+app.commandLine.appendSwitch('disable-component-update'); // no background downloads
 app.setAppUserModelId('ai.meo.desktopcat');
 if (!app.requestSingleInstanceLock()) {
   app.quit();

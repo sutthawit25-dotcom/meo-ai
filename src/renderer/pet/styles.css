@@ -20,3 +20,4 @@ canvas { image-rendering: pixelated; }
 .pixel-box:is(button):hover { background: var(--color-butter); }
 .pixel-box:is(button):active { background: var(--color-orange); }
 .pixel-img { image-rendering: pixelated; }
+.pixel-box.pixel-box-on { background: var(--color-orange); }

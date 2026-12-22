@@ -65,6 +65,8 @@ export class PetBrain {
     return this.request(USER_ACTIVITIES[action], now);
   }
 
+  greet(now: number): boolean { return this.request(USER_ACTIVITIES.greet, now); }
+
   call(to: Vec, now: number): boolean {
     return this.world.canMove() && this.request(callTo(to), now);
   }

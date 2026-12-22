@@ -1,6 +1,7 @@
 {
  "id": "meo",
  "name": "MEO",
+ "order": 0,
  "version": 1,
  "frame": {
   "width": 96,
@@ -9977,5 +9978,6 @@
    "width": 14,
    "height": 13
   }
- }
+ },
+ "icon": "icon.png"
 }

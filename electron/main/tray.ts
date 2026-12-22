@@ -1,5 +1,5 @@
 import { app, Menu, nativeImage, Tray, type MenuItemConstructorOptions } from 'electron';
-import type { CharacterBundle } from '@shared/character';
+import type { CharacterBundle, CharacterInfo } from '@shared/character';
 import { PET_SCALES, type Settings } from '@shared/settings';
 import type { PetController } from './petController';
 import type { SettingsStore } from './settingsStore';
@@ -9,7 +9,7 @@ type BooleanKey = { [K in keyof Settings]: Settings[K] extends boolean ? K : nev
 export class PetTray {
   private readonly tray: Tray;
 
-  constructor(icon: string, private readonly settings: SettingsStore, private readonly controller: PetController, private readonly bundle: CharacterBundle) {
+  constructor(icon: string, private readonly settings: SettingsStore, private readonly controller: PetController, private readonly accessories: CharacterBundle['accessories'], private readonly characters: CharacterInfo[]) {
     this.tray = new Tray(nativeImage.createFromPath(icon));
     this.tray.setToolTip('MEO AI – Your Little Desktop Cat');
     this.tray.on('double-click', () => settings.set({ visible: !settings.get().visible }));
@@ -33,6 +33,9 @@ export class PetTray {
       { label: s.visible ? 'ซ่อนแมว' : 'แสดงแมว', click: set({ visible: !s.visible }) },
       { label: s.paused ? 'ให้แมวเล่นต่อ' : 'พักแมวไว้ก่อน', click: set({ paused: !s.paused }) },
       { type: 'separator' },
+      { label: 'เลือกแมว', submenu: this.characters.map(({ id, name, icon }) => ({
+        label: name, type: 'radio' as const, checked: s.character === id, icon: nativeImage.createFromDataURL(icon).resize({ height: 20 }), click: set({ character: id }),
+      })) },
       { label: 'เล่นกับแมว', enabled: can, submenu: [
         { label: 'ลูบหัว', click: () => this.controller.act('pet') },
         { label: 'ให้อาหาร', click: () => this.controller.act('feed') },
@@ -55,7 +58,7 @@ export class PetTray {
       { label: 'ขนาดแมว', submenu: PET_SCALES.map((v) => ({ label: `${v}x`, type: 'radio' as const, checked: s.scale === v, click: set({ scale: v }) })) },
       { label: 'เครื่องแต่งตัว', submenu: [
         { label: 'ไม่ใส่', type: 'radio', checked: s.accessory === null, click: set({ accessory: null }) },
-        ...this.bundle.accessories.map(({ def }) => ({ label: def.name, type: 'radio' as const, checked: s.accessory === def.id, click: set({ accessory: def.id }) })),
+        ...this.accessories.map(({ def }) => ({ label: def.name, type: 'radio' as const, checked: s.accessory === def.id, click: set({ accessory: def.id }) })),
       ] },
       { label: 'กลับตำแหน่งเริ่มต้น', click: () => this.controller.resetPosition() },
       { type: 'separator' },
