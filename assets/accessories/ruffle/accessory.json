@@ -1,0 +1,17 @@
+{
+ "id": "ruffle",
+ "name": "คอระบายลูกไม้",
+ "order": 20,
+ "image": "image.png",
+ "anchor": "neck",
+ "origin": {
+  "x": 9,
+  "y": 2
+ },
+ "hideIn": [
+  "walk_up",
+  "sleep",
+  "dragged",
+  "eating"
+ ]
+}

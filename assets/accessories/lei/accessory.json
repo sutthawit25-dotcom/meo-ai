@@ -1,0 +1,17 @@
+{
+ "id": "lei",
+ "name": "พวงมาลัยดอกไม้",
+ "order": 17,
+ "image": "image.png",
+ "anchor": "neck",
+ "origin": {
+  "x": 8,
+  "y": 3
+ },
+ "hideIn": [
+  "walk_up",
+  "sleep",
+  "dragged",
+  "eating"
+ ]
+}

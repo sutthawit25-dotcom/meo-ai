@@ -1,0 +1,12 @@
+{
+ "id": "straw-hat",
+ "name": "หมวกฟาง",
+ "order": 6,
+ "image": "image.png",
+ "anchor": "head",
+ "origin": {
+  "x": 10,
+  "y": 7
+ },
+ "hideIn": []
+}

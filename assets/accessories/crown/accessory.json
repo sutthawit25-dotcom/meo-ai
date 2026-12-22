@@ -1,0 +1,12 @@
+{
+ "id": "crown",
+ "name": "มงกุฎ",
+ "order": 2,
+ "image": "image.png",
+ "anchor": "head",
+ "origin": {
+  "x": 7,
+  "y": 8
+ },
+ "hideIn": []
+}

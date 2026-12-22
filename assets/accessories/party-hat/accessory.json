@@ -1,14 +1,12 @@
 {
  "id": "party-hat",
+ "name": "หมวกปาร์ตี้",
+ "order": 0,
  "image": "image.png",
+ "anchor": "head",
  "origin": {
   "x": 7,
-  "y": 14
+  "y": 11
  },
- "name": "หมวกปาร์ตี้",
- "anchor": "head",
- "hideIn": [
-  "walk_up",
-  "dragged"
- ]
+ "hideIn": []
 }

@@ -1,0 +1,17 @@
+{
+ "id": "bandana",
+ "name": "ผ้าพันคอฟ้า",
+ "order": 13,
+ "image": "image.png",
+ "anchor": "neck",
+ "origin": {
+  "x": 9,
+  "y": 2
+ },
+ "hideIn": [
+  "walk_up",
+  "sleep",
+  "dragged",
+  "eating"
+ ]
+}

@@ -53,6 +53,7 @@ describe('settings', () => {
   it('repairs only the damaged fields', () => {
     expect(parseSettings({ scale: 'big', locked: true, roam: 'moon' })).toEqual({ ...DEFAULT_SETTINGS, locked: true });
     expect(parseSettings(null)).toEqual(DEFAULT_SETTINGS);
+    expect(parseSettings({ accessory: 'party-hat' })).toEqual({ ...DEFAULT_SETTINGS, hat: 'party-hat' });
   });
 
   it('survives a restart and a corrupt file', () => {

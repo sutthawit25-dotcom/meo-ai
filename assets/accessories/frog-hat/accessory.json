@@ -1,0 +1,12 @@
+{
+ "id": "frog-hat",
+ "name": "หมวกกบ",
+ "order": 8,
+ "image": "image.png",
+ "anchor": "head",
+ "origin": {
+  "x": 9,
+  "y": 9
+ },
+ "hideIn": []
+}

@@ -1,0 +1,12 @@
+{
+ "id": "ribbon",
+ "name": "โบว์ผม",
+ "order": 10,
+ "image": "image.png",
+ "anchor": "head",
+ "origin": {
+  "x": 7,
+  "y": 6
+ },
+ "hideIn": []
+}

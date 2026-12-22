@@ -1,0 +1,17 @@
+{
+ "id": "bowtie",
+ "name": "หูกระต่าย",
+ "order": 18,
+ "image": "image.png",
+ "anchor": "neck",
+ "origin": {
+  "x": 6,
+  "y": 3
+ },
+ "hideIn": [
+  "walk_up",
+  "sleep",
+  "dragged",
+  "eating"
+ ]
+}

@@ -72,9 +72,9 @@ export class PetController {
   };
 
   layout(): OverlayLayout {
-    const { scale, clickThrough, accessory } = this.settings.get();
+    const { scale, clickThrough, hat, neck } = this.settings.get();
     const g = this.geometry();
-    return { scale, foot: g.foot, ui: g.ui, clickThrough, accessory };
+    return { scale, foot: g.foot, ui: g.ui, clickThrough, hat, neck };
   }
 
   act(action: UserAction): void { this.brain.act(action, Date.now()); }

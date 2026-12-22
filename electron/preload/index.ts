@@ -18,6 +18,7 @@ const api: MeoPetApi = {
   action: (action) => ipcRenderer.send('pet:action', action),
   drag: (phase) => ipcRenderer.send('pet:drag', phase),
   selectCharacter: (id) => ipcRenderer.send('pet:select', id),
+  wear: (choice) => ipcRenderer.send('pet:wear', choice),
   onCharacter: listen('pet:character'),
   openMenu: () => ipcRenderer.send('pet:menu'),
   windowX: () => window.screenX,

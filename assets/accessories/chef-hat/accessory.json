@@ -1,0 +1,12 @@
+{
+ "id": "chef-hat",
+ "name": "หมวกเชฟ",
+ "order": 5,
+ "image": "image.png",
+ "anchor": "head",
+ "origin": {
+  "x": 9,
+  "y": 10
+ },
+ "hideIn": []
+}

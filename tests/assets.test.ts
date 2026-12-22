@@ -73,13 +73,15 @@ describe.each(ids)('%s sprite sheets', (id) => {
         colours.add(px.readUIntBE(o, 3));
       }
     }
-    expect(colours.size).toBeLessThanOrEqual(64);
+    // Fur palette + shaded legs + food bowl. Blending or resampling by mistake would give hundreds.
+    expect(colours.size).toBeLessThanOrEqual(80);
   });
 
   it('loads through the real loader, accessories included', () => {
     const b = loadCharacter(assets, id);
     expect(Object.keys(b.images).length).toBeGreaterThanOrEqual(22);
-    expect(b.accessories.map((a) => a.def.id).sort()).toEqual(['bell-bow', 'party-hat']);
+    expect(b.accessories.map((a) => a.def.id)).toEqual(JSON.parse(readFileSync(join(assets, 'accessories/index.json'), 'utf8')));
+    for (const slot of ['head', 'neck']) expect(b.accessories.filter((a) => a.def.anchor === slot).length).toBeGreaterThan(8);
     expect(existsSync(join(assets, 'icons/icon.ico'))).toBe(true);
   });
 

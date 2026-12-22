@@ -8,12 +8,11 @@ import os, sys
 import numpy as np
 from PIL import Image
 import build as B
-from build import INK, rig, loop, twitch, sin, up01, lerp_keys, pose, step, warp_px, Frame, TAU
+from build import INK, rig, loop, twitch, sin, up01, lerp_keys, pose, Frame, TAU
 
 B.H, B.BASE = 80, 78                      # some of these cats are taller than MEO
 B.YY, B.XX = np.mgrid[0:B.H, 0:B.W].astype(float)
 W, H, BASE, CX, XX, YY = B.W, B.H, B.BASE, B.CX, B.XX, B.YY
-MARK = np.array([1, 2, 3, 255], 'uint8')
 rgb = lambda *c: np.array([*c, 255], 'uint8')
 WHITE = rgb(255, 255, 250)
 RED, PINK = rgb(176, 56, 64), rgb(236, 130, 130)
@@ -26,7 +25,7 @@ BREEDS = {
                   sleep=(28, (26, 8), (26, 28)), jump=(26, (36, 4), (34, 25)), play=(25, (24, 6), (24, 30)), happy=(26, (20, 5), (20, 32)), sad=(25, (24, 5), (24, 32))),
         eyes=dict(idle=((20, 19, 7, 7), (34, 19, 7, 7)), sit=((11, 18, 7, 6), (24, 18, 6, 6)), walk=((44, 14, 5, 6),)), mouth=(31, 27), sitmouth=(21, 25),
         legs=(rgb(246, 232, 222), rgb(255, 247, 238), rgb(206, 184, 176), rgb(222, 204, 196)), walk=(37, 9, 40, 34, (43, 33)), fur=(11, 18, 26, 33),
-        walktail=((-3, 0, 13, 26, (9, 27)), ((13, 0, 16, 14),)), tailblob=(4, 40, 11), happytail=(48, 32, 12), reach=6, stamp=True),
+        walktail=((-3, 0, 13, 26, (9, 27)), ((13, 0, 16, 14),)), tailblob=(4, 40, 11), happytail=(48, 32, 12), reach=6.5, size=(6.6, 3.9), sock=5, stamp=True),
     'maine-coon': dict(name='เมนคูน', order=2,
         meta=dict(idle=(30, (33, 8), (33, 37)), blink=(28, (29, 8), (28, 33)), sit=(22, (22, 6), (23, 35)), walk=(30, (45, 8), (43, 35)), run=(27, (38, 9), (36, 31)),
                   sleep=(27, (20, 8), (20, 28)), jump=(26, (38, 6), (34, 28)), play=(25, (36, 6), (34, 25)), happy=(23, (21, 5), (22, 33)), sad=(23, (26, 5), (26, 31))),
@@ -78,7 +77,7 @@ def open_eyes(p, eyes, stamp):
             p[y + h - 2, x + w // 2: x + w - 1] = rgb(112, 60, 40)
         big = w >= 6
         for j in range(2 if big else 1):
-            for i in range(2 if big else 1): p[y + 1 + (w >= 7) + j, x + 1 + (w >= 7) + i] = WHITE
+            for i in range(2 if big else 1): p[y + 1 + j, x + 1 + (w >= 8) + i] = WHITE
     return p
 
 
@@ -108,19 +107,6 @@ def with_mouth(p, at, kind):
     return p
 
 
-# ---------------------------------------------------------------- legs
-def limb(px, hip, foot, thigh, sock, below, bend=0.0, r=(4.4, 3.6), keep_body=True):
-    before = px.copy()
-    B.limb(px, hip, foot, MARK, below, bend, *r)
-    if keep_body:                                                      # the coat stays visible above the joint
-        belly = (before == INK).all(-1) & (px == MARK).all(-1) & (YY > below - 7)   # but the belly line opens where the leg starts
-        old = (before[..., 3] > 0) & (YY < below) & ~belly; px[old] = before[old]
-    m = (px == MARK).all(-1); split = foot[1] - 3
-    px[m & (YY < split)] = thigh; px[m & (YY >= split)] = sock
-    edge = m & ~np.roll(m, 1, 1) & (YY > below)
-    px[edge] = (px[edge] * np.array([.88, .86, .86, 1])).astype('uint8')
-
-
 def arm(px, a, b, thigh, sock, r=4.2):
     """A raised paw: outlined all round except where it leaves the body."""
     L = (b[0] - a[0]) ** 2 + (b[1] - a[1]) ** 2
@@ -128,6 +114,9 @@ def arm(px, a, b, thigh, sock, r=4.2):
     d = np.hypot(XX - a[0] - t * (b[0] - a[0]), YY - a[1] - t * (b[1] - a[1]))
     px[(d <= r) & (d > r - 1.1) & (t > .15)] = INK
     core = d <= r - 1.1; px[core & (t > .45)] = sock; px[core & (t <= .45) & (t > .08)] = thigh
+
+
+def c_(cat): return cat.c['legs']
 
 
 class Cat:
@@ -174,84 +163,32 @@ class Cat:
         for x in range(cx - 9, cx + 10): s[ny + int(((x - cx) / 7) ** 2 * -1), x] = (s[ny, x] * np.array([.72, .7, .72, 1])).astype('uint8')
         B.KEY['back'] = s; B.META['back'] = B.META['sit']
 
-    # ------------------------------------------------------------ side view
-    def torso(self, lids=None):
-        yc, hind, front, hy, (cx, cy) = self.c['walk']
-        base = pose('walk'); ox, oy = base.o
-        p = self.face('walk', lids)
-        p[oy + yc:, :] = 0; p[oy + cy:, ox + cx:] = 0; p[oy + hy + 1:, :ox + hind - 5] = 0
-        for x in range(W):                                             # close the belly with outline
-            col = np.nonzero(p[oy + hy - 4:, x, 3])[0]
-            if len(col): p[oy + hy - 4 + col[-1], x] = INK
-        return p, (ox, oy)
+    # ------------------------------------------------------------ walking
+    def side(self, lids=None):
+        yc, hind, front, hy, (cx, cy) = self.c['walk']; ox, oy = pose('walk').o; p = self.face('walk', lids)
+        p[oy + cy:, ox + cx:] = 0; p[(YY > oy + hy - 9) & (XX < ox + hind - 7 + (YY - oy - hy + 9) * .7)] = 0; B.arch(p, oy + yc, ox + hind, ox + front)
+        z = hy - 2; return p, [(ox + front - 1, oy + z), (ox + hind + 3, oy + z), (ox + front + 4, oy + z + 1), (ox + hind + 11, oy + z + 2)], oy + hy - 4
 
-    def legs(self, q, body, t, feet, bob, at):
-        yc, hind, front, hy, _ = self.c['walk']; th, so, fth, fso = self.c['legs']; g = BASE - 3; ox, oy = pose('walk').o
-        for hx, ph, bend in ((front - 5, 'ff', 1), (hind + 7, 'fh', -1)):
-            dx, up = feet[ph]; h = at(ox + hx, oy + hy + 1); limb(q, h, (ox + hx + dx, g - 1 - up), fth, fso, 0, bend * (.6 + up / 4), keep_body=False)
-        m = body[..., 3] > 0; q[m] = body[m]
-        for hx, ph, bend in ((front, 'nf', 1), (hind, 'nh', -1)):
-            dx, up = feet[ph]; h = at(ox + hx, oy + hy); limb(q, h, (ox + hx + dx, g - up), th, so, round(oy + yc - 1 + bob), bend * (.6 + up / 4))
+    def walk(self, lids=None):
+        p, hips, zone = self.side(lids); return B.side_walk('walk', p, hips, c_(self), self.c.get('sock', 5), zone, self.c['reach'], self.c.get('size', (7.2, 3.9)), amp=6, curl=13)
 
-    def walk(self, lids=None, n=16):
-        body, _ = self.torso(lids); R = self.c['reach']
-        def frame(t):
-            bob = -0.9 * float(np.cos(2 * TAU * t))
-            b = rig('walk', src=body, bob=0.8 * sin(2 * t, -.08), tilt=0.018 * sin(2 * t, .2), tail=6 * sin(t), curl=13 * sin(t, -.18))
-            bp = warp_px(b.px, 0, np.floor(bob + 0.045 * sin(2 * t, .12) * (XX - CX) + .5)); q = np.zeros_like(bp)
-            self.legs(q, bp, t, dict(nf=step(t, R, 4.5), nh=step(t + .25, R, 4.5), ff=step(t + .5, R, 4.5), fh=step(t + .75, R, 4.5)), bob, lambda x, y: (x, y + bob))
-            k = int(round(bob)); return Frame(q, (b.head[0], b.head[1] + k), (b.neck[0], b.neck[1] + k), 0)
-        return loop(n, frame)
+    def run(self):
+        p, hips, zone = self.side(); return B.side_run('walk', p, hips, c_(self), self.c.get('sock', 5), zone, self.c.get('size', (7.2, 3.8)), base=-9)
 
-    def run(self, n=12):
-        body, _ = self.torso()
-        def frame(t):
-            ext = float(np.cos(TAU * (t - .30))); air = 2.5 + 3.0 * up01(2 * t, .10); pitch = 0.05 * float(np.cos(TAU * (t - .08)))
-            b = rig('walk', src=body, bob=1.1 * sin(t, .1), tail=-9 + 5 * sin(t), curl=-8 + 12 * sin(t, -.2))
-            sx = 0.07 * ext; bp = warp_px(b.px, sx * (XX - CX), -air - pitch * (XX - CX))
-            at = lambda x, y: (x + sx * (x - CX), y - air - pitch * (x - CX))
-            def foot(ph):
-                c, s = float(np.cos(TAU * (t - ph))), float(np.sin(TAU * (t - ph)))
-                return 11 * c, max(0.0, -s) * 4.5 + (air - 2.5) * .8 + max(0, abs(c) - .75) * 6
-            q = np.zeros_like(bp); self.legs(q, bp, t, dict(nf=foot(.30), nh=foot(.84), ff=foot(.38), fh=foot(.92)), -air, at)
-            h, k = at(*b.head), at(*b.neck); return Frame(q, (round(h[0]), round(h[1])), (round(k[0]), round(k[1])), 0)
-        return loop(n, frame)
-
-    # ------------------------------------------------------------ front and back views
     def tail_sprite(self):
         (x0, y0, x1, y1, _), extra = self.c['walktail']; k = B.KEY['walk']; m = np.zeros(k.shape[:2], bool)
         for a, b, c, d in ((x0, y0, x1, y1), *extra): m[max(0, b):d, max(0, a):c] = True
         t = np.where(m[..., None], k, 0).astype('uint8'); ys, xs = np.nonzero(t[..., 3]); return t[ys.min():ys.max() + 1, xs.min():xs.max() + 1]
 
-    def tail_at(self, t, x, y, amp=6, curl=14):
-        s = self.tail_sprite()[:, ::-1]; h, w = s.shape[:2]; l = np.zeros((H, W, 4), 'uint8'); X, Y = int(x), int(y - h)
-        l[Y:Y + h, X:X + w] = s; rx, ry = XX - (x + 3), YY - y; d = np.hypot(rx, ry)
-        a = np.radians((amp * sin(t) + curl * sin(t, -.2) * np.clip(d / 26, 0, 1)) * np.clip(d / 6, 0, 1))
-        return warp_px(l, rx - (np.cos(a) * rx + np.sin(a) * ry), ry - (-np.sin(a) * rx + np.cos(a) * ry))
-
-    def front(self, lids=None, back=False, n=16):
-        name = 'back' if back else 'sit'; base = pose(name); ox, oy = base.o
-        src = base.px.copy() if back else self.face('sit', lids)
-        cx, neck = CX, base.neck[1]; cut = min(neck + 13, BASE - 9); half = 13
-        src[cut:] = 0; yy = slice(neck + 3, cut); src[yy, :cx - half] = 0; src[yy, cx + half + 1:] = 0
+    def front(self, lids=None, back=False):
+        name = 'back' if back else 'sit'; base = pose(name); src = base.px.copy() if back else self.face('sit', lids)
+        neck, cut, half = base.neck[1], BASE - 9, 13
+        src[cut:] = 0; yy = slice(neck + 3, cut); src[yy, :CX - half] = 0; src[yy, CX + half + 1:] = 0
         for y in range(neck + 3, cut):
             xs = np.nonzero(src[y, :, 3])[0]
             if len(xs): src[y, xs[0]] = src[y, xs[-1]] = INK
-        th, so, fth, fso = self.c['legs']; g = BASE - 3
-        def frame(t):
-            roll = sin(t); bob = -0.8 * float(np.cos(2 * TAU * t)); q = np.zeros_like(src)
-            foot = lambda ph: 4.2 * float(np.sin(np.pi * (((t + ph) % 1) - .5) * 2)) if (t + ph) % 1 > .5 else 0.0
-            tl = self.tail_at(t, cx + 6, cut + 1 if back else cut - 2)
-            if not back: q = tl
-            for hx, ph in ((cx - 10, 0.0), (cx + 10, .5)):
-                limb(q, (hx + roll * .5, cut - 4 + bob), (hx, g - 2 - foot(ph)), fth, fso, 0, 0, (4.2, 3.4), keep_body=False)
-            b = rig(name, src=src, bob=bob * .6, sway=1.1 * roll, tilt=.018 * roll)
-            bp = warp_px(b.px, np.rint(.6 * roll), np.rint(bob * .5)); m = bp[..., 3] > 0; q[m] = bp[m]
-            for hx, ph in ((cx - 5, .5), (cx + 5, 0.0)):
-                limb(q, (hx + roll * .5, cut - 4 + bob), (hx, g - foot(ph)), th, so, cut - 1, 0, (4.4, 3.9))
-            if back: m = tl[..., 3] > 0; q[m] = tl[m]
-            return Frame(q, b.head, b.neck, 0)
-        return loop(n, frame)
+        tail = B.hanging_tail(self.tail_sprite()[:, ::-1], CX + 5, cut + 1 if back else cut - 6, 6, 14)
+        return B.front_walk(name, src, tail, c_(self), self.c.get('sock', 5), cut, half, back=back)
 
     # ------------------------------------------------------------ everything
     def build(self):
@@ -268,13 +205,13 @@ class Cat:
         blinking('sit', lambda l: loop(32, lambda t: rig('sit', src=self.face('sit', l), bob=1.4 * up01(t), sway=.8 * sin(t), tilt=.02 * sin(t, .1), blobs=flick('sit', t, .3, -1))), 12)
         i0 = pose('idle'); add('blink', [Frame(self.face('idle', k), i0.head, i0.neck, 0) for k in ('half', 'closed', 'closed', 'half')], 16, loop=False)
         stride = round(2 * c['reach'] / B.STANCE)
-        blinking('walk_right', self.walk, 21, stride=stride)
+        blinking('walk_right', self.walk, 20, stride=stride)
         mirror = lambda fr: [Frame(w.px[:, ::-1].copy(), (W - 1 - w.head[0], w.head[1]), (W - 1 - w.neck[0], w.neck[1]), -w.tilt) for w in fr]
         for s in ('', '_half', '_closed'): A['walk_left' + s] = {**A['walk_right' + s], 'frames': mirror(A['walk_right' + s]['frames']), 'facing': 'left'}
         A['walk_left']['blink'] = dict(half='walk_left_half', closed='walk_left_closed')
         blinking('walk_down', self.front, 18, stride=17, facing='none')
         add('walk_up', self.front(back=True), 18, stride=17, facing='none')
-        add('run', self.run(), 22, stride=84)
+        add('run', self.run(), 21, stride=80)
 
         add('sleep', loop(28, lambda t: rig('sleep', blobs=((26, 4, 27, .5 * up01(t), -2.6 * up01(t)), (46, 16, 14, .8 * up01(t, .1), -.8 * up01(t, .1))))), 9)
 

@@ -1,0 +1,12 @@
+{
+ "id": "graduate",
+ "name": "หมวกบัณฑิต",
+ "order": 7,
+ "image": "image.png",
+ "anchor": "head",
+ "origin": {
+  "x": 10,
+  "y": 9
+ },
+ "hideIn": []
+}

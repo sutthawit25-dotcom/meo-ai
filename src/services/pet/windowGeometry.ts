@@ -4,7 +4,7 @@ import type { Facing, Rect, Vec } from '@shared/pet';
 
 /** Room for the speech bubble and quick actions, in DIP. */
 export const UI_HEIGHT = 112;
-const MIN_WIDTH = 240;
+const MIN_WIDTH = 288;
 const SIDE = 16;
 const BELOW_FEET = 24; // lets the paws swing below the ground line while carried
 

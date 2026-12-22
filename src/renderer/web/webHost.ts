@@ -1,12 +1,10 @@
 import { accessorySchema, characterManifestSchema, type CharacterBundle, type CharacterInfo } from '@shared/character';
 import { z } from 'zod';
-import type { MeoPetApi, OverlayLayout } from '@shared/ipc';
+import type { MeoPetApi, OverlayLayout, Wear } from '@shared/ipc';
 import type { PetView, Rect, Vec } from '@shared/pet';
 import { PetBrain } from '@services/pet/brain';
 import { clampTo, contains, footArea } from '@services/pet/roam';
 import { footFromGrab, groundSpeed, windowGeometry } from '@services/pet/windowGeometry';
-
-const ACCESSORIES = ['bell-bow', 'party-hat'];
 
 async function json(url: string): Promise<unknown> {
   const res = await fetch(url);
@@ -23,7 +21,8 @@ export async function loadBundle(base: string, id: string): Promise<CharacterBun
   const dir = `${base}characters/${id}/`;
   const manifest = characterManifestSchema.parse(await json(`${dir}manifest.json`));
   const files = [manifest.icon, ...Object.values(manifest.animations).map((a) => a.sheet), ...Object.values(manifest.fx).map((f) => f.file)];
-  const accessories = await Promise.all(ACCESSORIES.map(async (id) => {
+  const ids = z.array(z.string()).parse(await json(`${base}accessories/index.json`));
+  const accessories = await Promise.all(ids.map(async (id) => {
     const def = accessorySchema.parse(await json(`${base}accessories/${id}/accessory.json`));
     return { def, image: `${base}accessories/${id}/${def.image}` };
   }));
@@ -42,9 +41,9 @@ export class WebHost {
   private dragging = false;
   private left = 0;
   private layoutKey = '';
-  accessory: string | null = null;
+  readonly outfit: { head: string | null; neck: string | null } = { head: null, neck: null };
 
-  constructor(private readonly frame: HTMLIFrameElement, private bundle: CharacterBundle, private readonly characters: CharacterInfo[], private readonly onSelect: (id: string) => void, private readonly scale: number, private readonly ground: () => number, touch: boolean) {
+  constructor(private readonly frame: HTMLIFrameElement, private bundle: CharacterBundle, private readonly characters: CharacterInfo[], private readonly onSelect: (id: string) => void, private readonly onWear: (choice: Wear) => void, private readonly scale: number, private readonly ground: () => number, touch: boolean) {
     const area = this.area('bottom');
     this.brain = new PetBrain({ x: area.x + area.width * 0.6, y: area.y + area.height }, {
       area: () => this.area('bottom'),
@@ -62,7 +61,8 @@ export class WebHost {
       action: (a) => { this.brain.act(a, performance.now()); },
       drag: (phase) => (phase === 'start' ? this.startDrag() : this.endDrag()),
       onCharacter: subscribe(this.swaps), selectCharacter: (id) => this.onSelect(id),
-      openMenu: () => { document.querySelector<HTMLElement>('#outfit')?.click(); },
+      wear: (choice) => this.onWear(choice),
+      openMenu: () => { document.querySelector<HTMLElement>('#call')?.focus(); },
       log: (m) => console.error('[pet]', m),
       windowX: () => this.left,
     };
@@ -95,7 +95,7 @@ export class WebHost {
     this.swaps.forEach((fn) => fn());
   }
 
-  setAccessory(id: string | null): void { this.accessory = id; this.place(); }
+  wear({ slot, id }: Wear): void { this.outfit[slot] = id; this.place(); }
 
   private trackCursor(x: number, y: number): void {
     this.cursor = { x, y };
@@ -137,7 +137,7 @@ export class WebHost {
   private geometry() { return windowGeometry(this.bundle.manifest, this.scale, this.brain.position.y, this.desk()); }
   private layout(): OverlayLayout {
     const g = this.geometry();
-    return { scale: this.scale, foot: g.foot, ui: g.ui, clickThrough: false, accessory: this.accessory };
+    return { scale: this.scale, foot: g.foot, ui: g.ui, clickThrough: false, hat: this.outfit.head, neck: this.outfit.neck };
   }
 
   private place(): void {

@@ -18,7 +18,7 @@ export class PetStage {
   private readonly cat = new Container();
   private readonly body = new Container();
   private readonly sprite = new Sprite();
-  private readonly outfit = new Sprite();
+  private readonly outfit = { head: new Sprite(), neck: new Sprite() };
   private readonly shadow = new Graphics();
   private readonly fx: FxLayer;
   private readonly player: AnimationPlayer;
@@ -44,7 +44,7 @@ export class PetStage {
     this.fx = new FxLayer(sheets);
     this.player = new AnimationPlayer(bundle.manifest);
     this.sprite.pivot.set(bundle.manifest.origin.x, bundle.manifest.origin.y);
-    this.body.addChild(this.sprite, this.outfit);
+    this.body.addChild(this.sprite, this.outfit.neck, this.outfit.head);
     this.cat.addChild(this.shadow, this.body, this.fx.view);
     app.stage.addChild(this.cat);
     this.setLayout(layout);
@@ -192,13 +192,17 @@ export class PetStage {
   }
 
   private drawOutfit(animation: string, anchors: { head: [number, number]; neck: [number, number] }): void {
-    const def = this.bundle.accessories.find((a) => a.def.id === this.layout.accessory)?.def;
-    this.outfit.visible = def !== undefined && !def.hideIn.includes(animation);
-    if (!def || !this.outfit.visible) return;
-    const [x, y] = anchors[def.anchor];
-    this.outfit.texture = this.sheets.accessories.get(def.id)!;
-    this.outfit.pivot.set(def.origin.x, def.origin.y);
-    this.outfit.position.set(x - this.bundle.manifest.origin.x, y - this.bundle.manifest.origin.y);
+    const { origin } = this.bundle.manifest;
+    for (const [slot, id] of [['head', this.layout.hat], ['neck', this.layout.neck]] as const) {
+      const sprite = this.outfit[slot];
+      const def = this.bundle.accessories.find((a) => a.def.id === id && a.def.anchor === slot)?.def;
+      sprite.visible = def !== undefined && !def.hideIn.includes(animation);
+      if (!def || !sprite.visible) continue;
+      const [x, y] = anchors[slot];
+      sprite.texture = this.sheets.accessories.get(def.id)!;
+      sprite.pivot.set(def.origin.x, def.origin.y);
+      sprite.position.set(x - origin.x, y - origin.y);
+    }
   }
 
   private drawShadow({ animation, frame }: FrameRef): void {

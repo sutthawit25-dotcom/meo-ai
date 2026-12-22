@@ -1,0 +1,17 @@
+{
+ "id": "medal",
+ "name": "เหรียญรางวัล",
+ "order": 19,
+ "image": "image.png",
+ "anchor": "neck",
+ "origin": {
+  "x": 7,
+  "y": 1
+ },
+ "hideIn": [
+  "walk_up",
+  "sleep",
+  "dragged",
+  "eating"
+ ]
+}

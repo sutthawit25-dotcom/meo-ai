@@ -21,7 +21,7 @@ function loadAccessories(root: string): CharacterBundle['accessories'] {
       console.warn(`[assets] skipped accessory "${name}":`, error);
     }
   }
-  return found;
+  return found.sort((a, b) => a.def.order - b.def.order);
 }
 
 /** Every folder in assets/characters with a valid manifest, in picker order. */

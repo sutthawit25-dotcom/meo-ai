@@ -1,0 +1,17 @@
+{
+ "id": "star",
+ "name": "สร้อยดาว",
+ "order": 21,
+ "image": "image.png",
+ "anchor": "neck",
+ "origin": {
+  "x": 8,
+  "y": 2
+ },
+ "hideIn": [
+  "walk_up",
+  "sleep",
+  "dragged",
+  "eating"
+ ]
+}

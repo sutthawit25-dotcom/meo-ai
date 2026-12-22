@@ -1,0 +1,12 @@
+{
+ "id": "flower",
+ "name": "ดอกไม้ทัดหู",
+ "order": 9,
+ "image": "image.png",
+ "anchor": "head",
+ "origin": {
+  "x": -6,
+  "y": 7
+ },
+ "hideIn": []
+}

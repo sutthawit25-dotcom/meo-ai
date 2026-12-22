@@ -20,7 +20,10 @@ async function main(): Promise<void> {
   const controller = new PetController(win, bundle.manifest, settings);
   const icon = join(assetsRoot, 'icons', process.platform === 'win32' ? 'icon.ico' : 'tray.png');
   const tray = new PetTray(icon, settings, controller, bundle.accessories, characters);
-  registerPetIpc({ win, controller, bundle: () => bundle, characters, select: (character) => settings.set({ character }), openMenu: () => tray.popup() });
+  registerPetIpc({ win, controller, bundle: () => bundle, characters, select: (character) => settings.set({ character }),
+    wear: ({ slot, id }) => {
+      if (id === null || bundle.accessories.some((a) => a.def.id === id && a.def.anchor === slot)) settings.set(slot === 'head' ? { hat: id } : { neck: id });
+    }, openMenu: () => tray.popup() });
 
   settings.onChange((next, prev) => {
     if (next.character !== prev.character) {

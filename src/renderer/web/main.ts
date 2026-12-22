@@ -1,17 +1,19 @@
+import type { Wear } from '@shared/ipc';
 import '../pet/api';
 import { loadBundle, loadCharacterList, WebHost } from './webHost';
 
 const $ = <T extends HTMLElement>(id: string): T => document.getElementById(id) as T;
 const status = $('status');
 const KEY = 'meo-cat';
+const SLOTS = { head: 'meo-hat', neck: 'meo-neck' } as const;
 
-const remembered = (): string | null => { try { return localStorage.getItem(KEY); } catch { return null; } };
-const remember = (id: string): void => { try { localStorage.setItem(KEY, id); } catch { /* private mode: just forget */ } };
+const remembered = (key: string): string | null => { try { return localStorage.getItem(key); } catch { return null; } };
+const remember = (key: string, value: string): void => { try { localStorage.setItem(key, value); } catch { /* private mode: just forget */ } };
 
 async function start(): Promise<void> {
   const base = new URL('./', location.href).href;
   const cats = await loadCharacterList(base);
-  const saved = remembered();
+  const saved = remembered(KEY);
   let current = cats.find((c) => c.id === saved)?.id ?? cats[0]!.id;
   let wanted = current;
   const bundle = await loadBundle(base, current);
@@ -39,7 +41,7 @@ async function start(): Promise<void> {
       if (wanted !== id) return; // another cat was clicked meanwhile
       current = id;
       host.setCharacter(next);
-      remember(id);
+      remember(KEY, id);
       status.textContent = '';
       mark();
     } catch (error) {
@@ -50,7 +52,7 @@ async function start(): Promise<void> {
 
   const frame = $<HTMLIFrameElement>('pet');
   const touch = matchMedia('(pointer: coarse)').matches;
-  const host = new WebHost(frame, bundle, cats, (id) => void choose(id), innerWidth < 640 ? 1.5 : 2, () => innerHeight - 12, touch);
+  const host = new WebHost(frame, bundle, cats, (id) => void choose(id), (choice) => wear(choice), innerWidth < 640 ? 1.5 : 2, () => innerHeight - 12, touch);
   window.meo = host.api;
   frame.addEventListener('load', () => host.watchFrame());
   frame.src = './pet/index.html';
@@ -58,14 +60,33 @@ async function start(): Promise<void> {
   status.textContent = '';
 
   $('call').addEventListener('click', () => host.call());
-  const outfits = [null, ...bundle.accessories.map((a) => a.def)];
-  let worn = 0;
-  $('outfit').addEventListener('click', () => {
-    worn = (worn + 1) % outfits.length;
-    const next = outfits[worn];
-    host.setAccessory(next?.id ?? null);
-    status.textContent = next ? `ใส่${next.name}แล้ว` : 'ถอดเครื่องแต่งตัวแล้ว';
-  });
+  const wardrobe = new Map<string, HTMLButtonElement>();
+  const wear = ({ slot, id }: Wear): void => {
+    host.wear({ slot, id });
+    remember(SLOTS[slot], id ?? '');
+    wardrobe.forEach((b, key) => { if (key.startsWith(slot)) b.setAttribute('aria-pressed', String(key === `${slot}:${id ?? ''}`)); });
+  };
+  for (const slot of ['head', 'neck'] as const) {
+    const items = bundle.accessories.filter((a) => a.def.anchor === slot);
+    for (const item of [null, ...items]) {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'button item';
+      button.title = item?.def.name ?? 'ไม่ใส่';
+      button.setAttribute('aria-label', button.title);
+      if (item) {
+        const img = document.createElement('img');
+        img.src = item.image;
+        img.alt = '';
+        button.append(img);
+      } else button.textContent = '✕';
+      button.addEventListener('click', () => wear({ slot, id: item?.def.id ?? null }));
+      wardrobe.set(`${slot}:${item?.def.id ?? ''}`, button);
+      $(`wear-${slot}`).append(button);
+    }
+    const worn = remembered(SLOTS[slot]);
+    wear({ slot, id: items.find((a) => a.def.id === worn)?.def.id ?? null });
+  }
 }
 
 start().catch((error: unknown) => {

@@ -1,0 +1,12 @@
+{
+ "id": "beret",
+ "name": "หมวกเบเรต์",
+ "order": 3,
+ "image": "image.png",
+ "anchor": "head",
+ "origin": {
+  "x": 9,
+  "y": 7
+ },
+ "hideIn": []
+}

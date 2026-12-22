@@ -15,10 +15,14 @@ export const IPC = {
   log: 'pet:log',
   character: 'pet:character',
   select: 'pet:select',
+  wear: 'pet:wear',
 } as const;
 
 export const actionSchema = z.enum(['pet', 'poke', 'feed', 'play', 'sleep', 'wake', 'jump']);
 export const dragSchema = z.enum(['start', 'end']);
+
+export const wearSchema = z.object({ slot: z.enum(['head', 'neck']), id: z.string().regex(/^[\w-]+$/).nullable() });
+export type Wear = z.infer<typeof wearSchema>;
 
 export interface OverlayLayout {
   scale: number;
@@ -27,7 +31,8 @@ export interface OverlayLayout {
   /** Side of the cat on which bubbles and buttons fit on screen. */
   ui: 'above' | 'below';
   clickThrough: boolean;
-  accessory: string | null;
+  hat: string | null;
+  neck: string | null;
 }
 
 export interface PetInit { bundle: CharacterBundle; characters: CharacterInfo[]; layout: OverlayLayout; view: PetView }
@@ -43,6 +48,7 @@ export interface MeoPetApi {
   drag(phase: z.infer<typeof dragSchema>): void;
   openMenu(): void;
   selectCharacter(id: string): void;
+  wear(choice: Wear): void;
   /** Another cat was chosen: call init() again. */
   onCharacter(fn: () => void): () => void;
   log(message: string): void;

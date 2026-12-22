@@ -83,6 +83,7 @@ export type AnimationDef = CharacterManifest['animations'][string];
 export const accessorySchema = z.object({
   id: z.string().regex(/^[\w-]+$/),
   name: z.string().min(1),
+  order: z.number().default(100),
   image: file,
   anchor: z.enum(['head', 'neck']),
   /** Pixel inside the image that is placed on the anchor. */

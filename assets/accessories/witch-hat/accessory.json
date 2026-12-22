@@ -1,0 +1,12 @@
+{
+ "id": "witch-hat",
+ "name": "หมวกแม่มด",
+ "order": 4,
+ "image": "image.png",
+ "anchor": "head",
+ "origin": {
+  "x": 9,
+  "y": 12
+ },
+ "hideIn": []
+}

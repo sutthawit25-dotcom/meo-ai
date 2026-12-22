@@ -29,6 +29,10 @@ export class PetTray {
     const set = (patch: Partial<Settings>) => () => this.settings.set(patch);
     const toggle = (label: string, key: BooleanKey): MenuItemConstructorOptions => ({ label, type: 'checkbox', checked: s[key], click: set({ [key]: !s[key] }) });
     const can = s.visible && !s.paused;
+    const wardrobe = (anchor: 'head' | 'neck', key: 'hat' | 'neck'): MenuItemConstructorOptions[] => [
+      { label: 'ไม่ใส่', type: 'radio', checked: s[key] === null, click: set({ [key]: null }) },
+      ...this.accessories.filter(({ def }) => def.anchor === anchor).map(({ def }) => ({ label: def.name, type: 'radio' as const, checked: s[key] === def.id, click: set({ [key]: def.id }) })),
+    ];
     return Menu.buildFromTemplate([
       { label: s.visible ? 'ซ่อนแมว' : 'แสดงแมว', click: set({ visible: !s.visible }) },
       { label: s.paused ? 'ให้แมวเล่นต่อ' : 'พักแมวไว้ก่อน', click: set({ paused: !s.paused }) },
@@ -56,10 +60,8 @@ export class PetTray {
         { label: 'ทั้งจอ', type: 'radio', checked: s.roam === 'full', click: set({ roam: 'full' }) },
       ] },
       { label: 'ขนาดแมว', submenu: PET_SCALES.map((v) => ({ label: `${v}x`, type: 'radio' as const, checked: s.scale === v, click: set({ scale: v }) })) },
-      { label: 'เครื่องแต่งตัว', submenu: [
-        { label: 'ไม่ใส่', type: 'radio', checked: s.accessory === null, click: set({ accessory: null }) },
-        ...this.accessories.map(({ def }) => ({ label: def.name, type: 'radio' as const, checked: s.accessory === def.id, click: set({ accessory: def.id }) })),
-      ] },
+      { label: 'หมวก', submenu: wardrobe('head', 'hat') },
+      { label: 'ของที่คอ', submenu: wardrobe('neck', 'neck') },
       { label: 'กลับตำแหน่งเริ่มต้น', click: () => this.controller.resetPosition() },
       { type: 'separator' },
       { label: 'ออกจาก MEO AI', click: () => app.quit() },

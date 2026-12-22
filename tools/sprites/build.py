@@ -7,6 +7,7 @@ Run:  python3 extract.py && python3 build.py
 import json, os
 import numpy as np
 from PIL import Image
+from legs import compose
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 W, H, BASE, CX = 96, 72, 70, 48          # frame size, ground line, centre column
@@ -173,116 +174,107 @@ def twitch(t, at, length=0.12):
     return float(np.sin(np.pi * u)) if 0 <= u <= 1 else 0.0
 
 
-# ---------------------------------------------------------------- legs
-def limb(px, hip, foot, fill, below, bend=0.0, r0=4.5, r1=3.6):
-    """Two-part leg with a soft joint and a paw. Outlined only under `below`, so it joins the body."""
-    ax, ay = hip; bx, by = foot
-    mx, my = (ax + bx) / 2 + bend, (ay + by) / 2
-    d = np.full((H, W), 99.0)
-    for (px0, py0, ra), (px1, py1, rb) in (((ax, ay, r0), (mx, my, (r0 + r1) / 2)), ((mx, my, (r0 + r1) / 2), (bx, by, r1))):
-        L = max(0.01, (px1 - px0) ** 2 + (py1 - py0) ** 2)
-        t = np.clip(((XX - px0) * (px1 - px0) + (YY - py0) * (py1 - py0)) / L, 0, 1)
-        d = np.minimum(d, np.hypot(XX - px0 - t * (px1 - px0), YY - py0 - t * (py1 - py0)) - (ra + (rb - ra) * t))
-    shape = (d <= 0) | (np.hypot((XX - bx - 1) / 1.25, YY - by + 0.3) <= 3.1)
-    shape &= YY <= round(by) + 2
-    core = shape & np.roll(shape, 1, 0) & np.roll(shape, -1, 0) & np.roll(shape, 1, 1) & np.roll(shape, -1, 1)
-    edge = shape & ~core
-    px[core] = fill
-    px[edge & (YY >= below)] = INK
-    px[edge & (YY < below) & (px[..., 3] == 0)] = INK
-    if fill[0] > 200: px[core & ~np.roll(core, 1, 1) & (YY > below)] = [230, 205, 188, 255]
-
-
-FAR = np.array([150, 122, 106, 255], 'uint8')
-FARC = np.array([206, 182, 164, 255], 'uint8')
-
-
-def torso(lid=None):
-    """Side view without legs."""
-    base = pose('walk1'); ox, oy = base.o; p = (lid if lid is not None else base.px).copy()
-    p[oy + 43:, :] = 0; p[oy + 37:, :ox + 11] = 0; p[oy + 38:, ox + 47:] = 0
-    p[oy + 43, ox + 12:ox + 47] = INK
-    p[oy + 42, ox + 41:ox + 49] = CREAM
-    return p, (ox, oy)
-
-
-STANCE = 0.55
+# ---------------------------------------------------------------- walking
+STANCE = 0.58
 def step(p, reach, lift):
     """Foot path: planted and sliding back at ground speed, then swinging forward in an arc."""
     p %= 1.0
     if p < STANCE: return reach * (1 - 2 * p / STANCE), 0.0
     u = (p - STANCE) / (1 - STANCE)
-    return reach * (-1 + 2 * ease(u)), lift * float(np.sin(np.pi * u)) ** 0.8
+    return reach * (-1 + 2 * ease(u)), lift * float(np.sin(np.pi * u))
 
 
-def walk_frames(lid=None, n=16):
-    body, (ox, oy) = torso(lid)
+def arch(p, row, x0, x1, rise=2.0):
+    """Cuts the torso along a gently raised belly instead of a straight line."""
+    u = np.clip((XX - x0) / max(1, x1 - x0), 0, 1); p[YY >= row - rise * np.sin(np.pi * u)] = 0
+
+
+# order of the feet: near front, near hind, far front, far hind (a cat's four-beat walk)
+GAIT = (0.0, 0.25, 0.5, 0.75)
+
+
+def side_walk(name, body, hips, colours, sock_len, zone, reach, size, n=16, lift=3.6, **tail):
+    """hips: (x, y) of the four hips in frame pixels, in GAIT order."""
     def frame(t):
-        bob = -0.9 * float(np.cos(2 * TAU * t)); pitch = 0.012 * sin(2 * t, 0.12)
-        b = rig('walk1', src=body, bob=0.8 * sin(2 * t, -0.08), tilt=0.02 * sin(2 * t, 0.2), tail=7 * sin(t), curl=16 * sin(t, -0.18),
-                blobs=[(37, 4, 7, -0.9 * up01(2 * t, 0.3), 0.7 * up01(2 * t, 0.3))])
-        shear = np.rint(bob + pitch * (XX - CX) * 4)
-        bp = warp_px(b.px, 0, shear)
-        q = np.zeros_like(bp); g = BASE - 3
-        for hx, ph, bend in ((ox + 41, 0.5, 1.5), (ox + 19, 0.75, -1.5)):
-            dx, up = step(t + ph, 8, 5); limb(q, (hx, oy + 40 + bob), (hx + dx, g - 1 - up), FAR, oy + 40, bend * up / 5)
-        m = bp[..., 3] > 0; q[m] = bp[m]
-        for hx, ph, bend in ((ox + 45, 0.0, 2.0), (ox + 13, 0.25, -2.0)):
-            dx, up = step(t + ph, 8, 5); limb(q, (hx, oy + 38 + bob), (hx + dx, g - up), CREAM, oy + 42 + round(bob), bend * up / 5)
-        k = int(round(bob))
+        bob = -0.7 * float(np.cos(2 * TAU * t))
+        b = rig(name, src=body, bob=0.8 * sin(2 * t, -.08), tilt=0.018 * sin(2 * t, .2), tail=tail['amp'] * sin(t), curl=tail['curl'] * sin(t, -.18))
+        k = int(np.floor(bob + .5)); bp = warp_px(b.px, 0, float(k)); g = BASE - 3; L = []
+        for i, ((hx, hy), ph) in enumerate(zip(hips, GAIT)):
+            dx, up = step(t + ph, reach, lift)
+            L.append(((hx + dx * .18, hy + k), (hx + dx, g - up - (i > 1)), (1 if i % 2 == 0 else -1) * (.4 + up * .35)))
+        q = compose(bp, L[:2], L[2:], colours, sock_len, zone + k, size=size)
         return Frame(q, (b.head[0], b.head[1] + k), (b.neck[0], b.neck[1] + k), 0)
     return loop(n, frame)
 
 
-def run_frames(n=12):
-    body, (ox, oy) = torso()
+def side_run(name, body, hips, colours, sock_len, zone, size, n=12, reach=11, **tail):
     def frame(t):
-        ext = float(np.cos(TAU * (t - 0.30)))                       # +1 stretched out, -1 gathered
-        air = 3.2 * up01(2 * t, 0.10); pitch = 0.055 * float(np.cos(TAU * (t - 0.08)))
-        b = rig('walk1', src=body, bob=1.2 * sin(t, 0.1), tail=-26 + 6 * sin(t), curl=-14 + 16 * sin(t, -0.2),
-                blobs=[(37, 4, 8, -2.0 - ext, 1.6), (58, 4, 6, -1.0, 1.0)])
-        sx = 0.075 * ext; piv = CX
-        dx = sx * (XX - piv); dy = -air - pitch * (XX - piv) + 1.2 * ext * np.exp(-((XX - ox - 28) / 12) ** 2)
-        bp = warp_px(b.px, dx, dy); at = lambda x, y: (x + sx * (x - piv), y - air - pitch * (x - piv))
-        q = np.zeros_like(bp); g = BASE - 3
-        def gallop(ph):
-            c, s_ = float(np.cos(TAU * (t - ph))), float(np.sin(TAU * (t - ph)))
-            return 13 * c, max(0.0, -s_) * 8 + air * 0.8 + max(0, abs(c) - 0.75) * 9
-        for hx, hy, ph, bend in ((ox + 42, oy + 39, 0.38, 3.0), (ox + 18, oy + 39, 0.92, -3.0)):
-            fx, up = gallop(ph); limb(q, at(hx, hy), (hx + fx, g - 1 - up), FAR, 0, bend * (0.3 + up / 10))
-        m = bp[..., 3] > 0; q[m] = bp[m]
-        for hx, hy, ph, bend in ((ox + 45, oy + 38, 0.30, 3.0), (ox + 14, oy + 38, 0.84, -3.0)):
-            fx, up = gallop(ph); h = at(hx, hy); limb(q, h, (hx + fx, g - up), CREAM, h[1] + 4, bend * (0.3 + up / 10))
-        h, k = at(*b.head), at(*b.neck)
-        return Frame(q, (round(h[0]), round(h[1])), (round(k[0]), round(k[1])), 0)
+        ext = float(np.cos(TAU * (t - .30)))                             # +1 stretched out, -1 gathered
+        air = 2.0 + 3.0 * up01(2 * t, .10); pitch = 0.045 * float(np.cos(TAU * (t - .08)))
+        b = rig(name, src=body, bob=1.1 * sin(t, .1), tail=tail['base'] + 5 * sin(t), curl=tail['base'] * .8 + 13 * sin(t, -.2))
+        sx = 0.06 * ext; bp = warp_px(b.px, sx * (XX - CX), -air - pitch * (XX - CX)); g = BASE - 3
+        at = lambda x, y: (x + sx * (x - CX), y - air - pitch * (x - CX))
+        def leg(i, ph):
+            c, s_ = float(np.cos(TAU * (t - ph))), float(np.sin(TAU * (t - ph))); hx, hy = hips[i]; h = at(hx, hy)
+            up = max(0.0, -s_) * 3.5 + (air - 2) * .8 + max(0, abs(c) - .7) * 7 + (i > 1)
+            return h, (hx + reach * c, min(g - up, g)), (1 if i % 2 == 0 else -1) * 1.2
+        L = [leg(0, .30), leg(1, .84), leg(2, .37), leg(3, .91)]
+        q = compose(bp, L[:2], L[2:], colours, sock_len, zone - round(air) - 1, size=size)
+        h, k = at(*b.head), at(*b.neck); return Frame(q, (round(h[0]), round(h[1])), (round(k[0]), round(k[1])), 0)
     return loop(n, frame)
 
 
-def front_frames(lid=None, n=16):
-    """Walking toward the viewer: idle head and chest on four stepping legs, tail up behind."""
-    base = pose('idle'); ox, oy = base.o; src = (lid if lid is not None else base.px).copy()
-    src[oy + 51:, :] = 0; src[oy + 39:, :ox + 11] = 0; src[oy + 39:, ox + 39:] = 0
-    for y in range(oy + 40, oy + 51):                                # close the cut sides with outline
-        xs = np.nonzero(src[y, :, 3])[0]
-        if len(xs): src[y, xs[0]] = src[y, xs[-1]] = INK
-    side = KEY['walk1'][3:30, :15]
+def front_walk(name, src, tail_layer, colours, sock_len, cut, half, n=16, back=False):
+    """Toward or away from the viewer. src: sitting pose without its lower body (rows >= cut removed)."""
+    base = pose(name); g = BASE - 3
     def frame(t):
-        roll = sin(t); bob = -0.8 * float(np.cos(2 * TAU * t))
-        q = np.zeros_like(src)
-        tl = np.zeros_like(src); tl[oy + 17:oy + 44, ox + 31:ox + 46] = side[:, ::-1]
-        rx, ry = XX - (ox + 33), YY - (oy + 44); d = np.hypot(rx, ry)
-        a = np.radians((6 * roll + 14 * sin(t, -0.2) * np.clip(d / 26, 0, 1)) * np.clip(d / 6, 0, 1))
-        q = warp_px(tl, rx - (np.cos(a) * rx + np.sin(a) * ry), ry - (-np.sin(a) * rx + np.cos(a) * ry))
-        g = BASE - 3
-        def foot(ph): u = (t + ph) % 1; return (4.5 * float(np.sin(np.pi * (u - .5) * 2)) if u > .5 else 0.0)
-        for hx, ph in ((ox + 15, 0.0), (ox + 34, 0.5)):
-            up = foot(ph); limb(q, (hx + roll * .5, oy + 47 + bob), (hx, g - 2 - up), FAR, 0, 0, 4.2, 3.4)
-        b = rig('idle', src=src, bob=bob * 0.6, sway=1.1 * roll, tilt=0.02 * roll)
-        bp = warp_px(b.px, np.rint(0.6 * roll), np.rint(bob * .5)); m = bp[..., 3] > 0; q[m] = bp[m]
-        for hx, ph in ((ox + 20, 0.5), (ox + 30, 0.0)):
-            up = foot(ph); limb(q, (hx + roll * .5, oy + 47 + bob), (hx, g - up), CREAM, oy + 50, 0, 4.4, 3.9)
+        roll = sin(t); k = int(np.floor(-0.7 * float(np.cos(2 * TAU * t)) + .5))
+        b = rig(name, src=src, bob=k * .6, sway=1.0 * roll, tilt=.018 * roll); bp = warp_px(b.px, float(np.floor(.6 * roll + .5)), float(k))
+        foot = lambda ph: 3.8 * float(np.sin(np.pi * (((t + ph) % 1) - .5) * 2)) if (t + ph) % 1 > .5 else 0.0
+        near = [((CX + s * (half - 6) + roll * .4, cut - 5 + k), (CX + s * (half - 7), g - foot(ph)), 0) for s, ph in ((-1, .5), (1, 0.0))]
+        far = [((CX + s * (half - 3), cut - 4 + k), (CX + s * (half - 1), g - 2 - foot(ph)), 0) for s, ph in ((-1, 0.0), (1, .5))]
+        q = compose(bp, near, far, colours, sock_len, cut - 5, facing=0, size=(6.6, 4.3)); tl = tail_layer(t)
+        if back: m = tl[..., 3] > 0; q[m] = tl[m]
+        else: m = q[..., 3] == 0; q[m] = tl[m]
         return Frame(q, b.head, b.neck, 0)
     return loop(n, frame)
+
+
+def hanging_tail(sprite, x, y, amp, curl):
+    """A tail sprite standing on (x, y), swaying."""
+    h, w = sprite.shape[:2]; l = np.zeros((H, W, 4), 'uint8'); l[int(y) - h:int(y), int(x):int(x) + w] = sprite
+    rx, ry = XX - (x + 3), YY - y; d = np.hypot(rx, ry)
+    def at(t):
+        a = np.radians((amp * sin(t) + curl * sin(t, -.2) * np.clip(d / 26, 0, 1)) * np.clip(d / 6, 0, 1))
+        return warp_px(l, rx - (np.cos(a) * rx + np.sin(a) * ry), ry - (-np.sin(a) * rx + np.cos(a) * ry))
+    return at
+
+
+COLOURS = tuple(np.array([*c, 255], 'uint8') for c in ((152, 124, 106), (252, 239, 228), (104, 84, 74), (190, 166, 150), (252, 239, 228)))
+
+
+def meo_side(lid=None):
+    base = pose('walk1'); ox, oy = base.o; p = (lid if lid is not None else base.px).copy()
+    p[oy + 38:, ox + 47:] = 0; p[oy + 37:, :ox + 8] = 0; arch(p, oy + 43, ox + 10, ox + 46)
+    m = (YY > oy + 30) & (XX < ox + 16) & (p[..., 3] > 0) & (p[..., :3].astype(int).sum(-1) > 620); p[m] = COLOURS[0]; q = (YY > oy + 30) & (XX < ox + 16) & (p[..., 3] > 0) & (p[..., 0] > 175); p[q] = COLOURS[0]   # haunch in coat colour
+    return p, [(ox + 43, oy + 36), (ox + 14, oy + 36), (ox + 47, oy + 37), (ox + 21, oy + 38)], oy + 35
+
+
+def walk_frames(lid=None):
+    p, hips, zone = meo_side(lid); return side_walk('walk1', p, hips, COLOURS, 7, zone, 7.5, (7.4, 3.9), amp=7, curl=16)
+
+
+def run_frames():
+    p, hips, zone = meo_side(); return side_run('walk1', p, hips, COLOURS, 7, zone, (7.2, 3.8), base=-20)
+
+
+def front_frames(lid=None):
+    base = pose('idle'); ox, oy = base.o; src = (lid if lid is not None else base.px).copy(); cut, half = BASE - 9, 13
+    src[cut:] = 0; src[oy + 39:, :CX - half] = 0; src[oy + 39:, CX + half + 1:] = 0
+    for y in range(oy + 39, cut):                                        # close the cut sides with outline
+        xs = np.nonzero(src[y, :, 3])[0]
+        if len(xs): src[y, xs[0]] = src[y, xs[-1]] = INK
+    return front_walk('idle', src, hanging_tail(KEY['walk1'][3:30, :15][:, ::-1], CX + 7, BASE - 18, 6, 14), COLOURS, 6, cut, half)
 
 
 # ---------------------------------------------------------------- eyelids
@@ -333,7 +325,7 @@ def build():
         blobs=[(6, 5, 7, -1.6 * twitch(t, .3), 1.6 * twitch(t, .3))])), 12, 'sit')
     add('blink', [Frame(lids('idle', c), pose('idle').head, pose('idle').neck, 0) for c in (False, True, True, False)], 16, loop=False)
 
-    blinking('walk_right', walk_frames, 21, 'walk1', stride=29)
+    blinking('walk_right', walk_frames, 20, 'walk1', stride=26)
     for sfx in ('', '_half', '_closed'):
         r = A['walk_right' + sfx]; A['walk_left' + sfx] = {**r, 'frames': mirror(r['frames']), 'facing': 'left'}
     A['walk_left']['blink'] = dict(half='walk_left_half', closed='walk_left_closed')
@@ -344,7 +336,7 @@ def build():
         return rig('back', bob=1.1 * sin(2 * t), sway=1.0 * sin(t), tilt=0.02 * sin(t, .1), tail=8 * sin(t), curl=22 * sin(t, -.2),
                    blobs=[(14, 45, 8, 0, -3.4 * l), (26, 47, 8, 0, -3.8 * r)])
     add('walk_up', loop(16, back), 18, stride=17, facing='none')
-    add('run', run_frames(), 22, stride=88)
+    add('run', run_frames(), 21, stride=80)
 
     add('sleep', loop(28, lambda t: rig('sleep', blobs=[(20, 4, 26, 0.6 * up01(t), -2.6 * up01(t)), (56, 14, 18, 0, 1.2 * up01(t, .15)), (71, 14, 6, 1.4 * twitch(t, .6), 1.2 * twitch(t, .6))])), 9)
 

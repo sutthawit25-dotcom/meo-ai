@@ -1,0 +1,17 @@
+{
+ "id": "collar",
+ "name": "ปลอกคอป้ายทอง",
+ "order": 14,
+ "image": "image.png",
+ "anchor": "neck",
+ "origin": {
+  "x": 8,
+  "y": 2
+ },
+ "hideIn": [
+  "walk_up",
+  "sleep",
+  "dragged",
+  "eating"
+ ]
+}

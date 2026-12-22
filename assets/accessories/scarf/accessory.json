@@ -1,0 +1,17 @@
+{
+ "id": "scarf",
+ "name": "ผ้าพันคอแดง",
+ "order": 12,
+ "image": "image.png",
+ "anchor": "neck",
+ "origin": {
+  "x": 10,
+  "y": 3
+ },
+ "hideIn": [
+  "walk_up",
+  "sleep",
+  "dragged",
+  "eating"
+ ]
+}

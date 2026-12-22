@@ -1,10 +1,11 @@
 import type { CharacterBundle } from '@shared/character';
 import type { PetState, UserAction } from '@shared/pet';
 
-interface Props { bundle: CharacterBundle; state: PetState; onAction: (a: UserAction) => void; onPickCat: () => void; onMore: () => void }
+interface Props { bundle: CharacterBundle; state: PetState; onAction: (a: UserAction) => void; onPickCat: () => void; onDress: () => void; onMore: () => void }
 
-export function QuickActions({ bundle, state, onAction, onPickCat, onMore }: Props) {
+export function QuickActions({ bundle, state, onAction, onPickCat, onDress, onMore }: Props) {
   const asleep = state === 'SLEEPING';
+  const hat = bundle.accessories.find((a) => a.def.anchor === 'head');
   const items: { action: UserAction; label: string; icon: string }[] = [
     { action: 'pet', label: 'ลูบ', icon: 'heart' },
     { action: 'feed', label: 'อาหาร', icon: 'fish' },
@@ -25,6 +26,10 @@ export function QuickActions({ bundle, state, onAction, onPickCat, onMore }: Pro
       <button type="button" onClick={onPickCat} className="pixel-box flex h-11 w-8 cursor-pointer flex-col items-center justify-center gap-0.5 text-[10px] leading-none font-medium">
         <img src={bundle.images[bundle.manifest.icon]} alt="" draggable={false} className="pixel-img h-5 max-w-8 object-contain" />
         แมว
+      </button>
+      <button type="button" onClick={onDress} className="pixel-box flex h-11 w-8 cursor-pointer flex-col items-center justify-center gap-0.5 text-[10px] leading-none font-medium">
+        {hat && <img src={hat.image} alt="" draggable={false} className="pixel-img h-5 max-w-8 object-contain" />}
+        แต่งตัว
       </button>
       <button type="button" onClick={onMore} aria-label="เมนูเพิ่มเติม" className="pixel-box h-11 w-5 cursor-pointer text-base leading-none font-bold">⋮</button>
     </div>

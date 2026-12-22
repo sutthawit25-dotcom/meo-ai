@@ -1,0 +1,17 @@
+{
+ "id": "tie",
+ "name": "เนกไท",
+ "order": 15,
+ "image": "image.png",
+ "anchor": "neck",
+ "origin": {
+  "x": 7,
+  "y": 2
+ },
+ "hideIn": [
+  "walk_up",
+  "sleep",
+  "dragged",
+  "eating"
+ ]
+}

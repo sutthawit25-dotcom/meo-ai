@@ -4,11 +4,12 @@ import type { PetView, UserAction } from '@shared/pet';
 import { PetStage } from './petStage';
 import { QuickActions } from './QuickActions';
 import { SpeechBubble } from './SpeechBubble';
+import { Wardrobe } from './Wardrobe';
 import { CatPicker } from './CatPicker';
 import { petApi } from './api';
 import { usePointer } from './usePointer';
 
-const MENU_MS = 6000;
+const MENU_MS = 8000;
 
 export function PetOverlay({ init }: { init: PetInit }) {
   const api = petApi();
@@ -43,8 +44,9 @@ export function PetOverlay({ init }: { init: PetInit }) {
     };
   }, [api, init]);
 
-  const [picking, setPicking] = useState(false);
-  const toggleMenu = useCallback(() => { setPicking(false); setMenu((m) => (m ? 0 : Date.now())); }, []);
+  const [panel, setPanel] = useState<'actions' | 'cats' | 'wardrobe'>('actions');
+  const show = (next: typeof panel): void => { setPanel(next); setMenu(Date.now()); };
+  const toggleMenu = useCallback(() => { setPanel('actions'); setMenu((m) => (m ? 0 : Date.now())); }, []);
   usePointer({ api, stage, host, onMenu: toggleMenu });
 
   const dragged = view.state === 'DRAGGED';
@@ -68,9 +70,11 @@ export function PetOverlay({ init }: { init: PetInit }) {
         style={below ? { top: layout.foot.y + 10, bottom: 0 } : { top: 0, height: Math.max(0, spriteTop + 2) }}
       >
         {menu && !view.paused ? (
-          <div className="pointer-events-auto">{picking
+          <div className="pointer-events-auto">{panel === 'cats'
             ? <CatPicker characters={init.characters} current={init.bundle.manifest.id} onPick={(id) => { setMenu(0); api.selectCharacter(id); }} />
-            : <QuickActions bundle={init.bundle} state={view.state} onAction={act} onPickCat={() => { setPicking(true); setMenu(Date.now()); }} onMore={() => { setMenu(0); api.openMenu(); }} />}</div>
+            : panel === 'wardrobe'
+              ? <Wardrobe accessories={init.bundle.accessories} hat={layout.hat} neck={layout.neck} onWear={(choice) => { setMenu(Date.now()); api.wear(choice); }} />
+            : <QuickActions bundle={init.bundle} state={view.state} onAction={act} onPickCat={() => show('cats')} onDress={() => show('wardrobe')} onMore={() => { setMenu(0); api.openMenu(); }} />}</div>
         ) : view.say ? <SpeechBubble text={view.say} /> : null}
       </div>
     </div>
