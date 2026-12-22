@@ -3,7 +3,9 @@ import { app, dialog, powerMonitor, session } from 'electron';
 import { listCharacters, loadCharacter } from './characterLoader';
 import { registerPetIpc } from './ipc';
 import { PetController } from './petController';
-import { createPetWindow, loadPetPage } from './petWindow';
+import { cleanName } from '@shared/settings';
+import { NameWindow } from './nameWindow';
+import { createPetWindow, loadPage } from './petWindow';
 import { SettingsStore } from './settingsStore';
 import { PetTray } from './tray';
 
@@ -18,12 +20,22 @@ async function main(): Promise<void> {
   session.defaultSession.setSpellCheckerEnabled(false); // MEO makes no network requests
   const win = createPetWindow(settings.get().alwaysOnTop);
   const controller = new PetController(win, bundle.manifest, settings);
+  const naming = new NameWindow(() => {
+    const { character, names } = settings.get();
+    const cat = characters.find((c) => c.id === character)!;
+    return { breed: cat.name, name: names[character] ?? '', icon: cat.icon };
+  }, (raw) => {
+    const { character, names } = settings.get();
+    const { [character]: _old, ...rest } = names;
+    const name = cleanName(raw);
+    settings.set({ names: name ? { ...rest, [character]: name } : rest });
+  });
   const icon = join(assetsRoot, 'icons', process.platform === 'win32' ? 'icon.ico' : 'tray.png');
-  const tray = new PetTray(icon, settings, controller, bundle.accessories, characters);
+  const tray = new PetTray(icon, settings, controller, bundle.accessories, characters, () => naming.open());
   registerPetIpc({ win, controller, bundle: () => bundle, characters, select: (character) => settings.set({ character }),
     wear: ({ slot, id }) => {
       if (id === null || bundle.accessories.some((a) => a.def.id === id && a.def.anchor === slot)) settings.set(slot === 'head' ? { hat: id } : { neck: id });
-    }, openMenu: () => tray.popup() });
+    }, askName: () => naming.open(), openMenu: () => tray.popup() });
 
   settings.onChange((next, prev) => {
     if (next.character !== prev.character) {
@@ -45,7 +57,7 @@ async function main(): Promise<void> {
   let crashes = 0;
   win.webContents.on('render-process-gone', (_event, details) => {
     console.error('[overlay] renderer gone:', details.reason);
-    if (details.reason !== 'clean-exit' && ++crashes <= MAX_CRASH_RELOADS) void loadPetPage(win);
+    if (details.reason !== 'clean-exit' && ++crashes <= MAX_CRASH_RELOADS) void loadPage(win, 'pet');
   });
 
   powerMonitor.on('suspend', () => controller.suspend());
@@ -62,7 +74,7 @@ async function main(): Promise<void> {
     settings.flush();
   });
 
-  await loadPetPage(win);
+  await loadPage(win, 'pet');
   controller.start();
   if (settings.get().visible) win.showInactive();
 }

@@ -3,22 +3,27 @@ import type { OverlayLayout } from '@shared/ipc';
 import type { Facing, Rect, Vec } from '@shared/pet';
 
 /** Room for the speech bubble and quick actions, in DIP. */
-export const UI_HEIGHT = 112;
+export const UI_HEIGHT = 144;
 const MIN_WIDTH = 288;
 const SIDE = 16;
 const BELOW_FEET = 24; // lets the paws swing below the ground line while carried
 
-export interface WindowGeometry { width: number; height: number; foot: Vec; ui: OverlayLayout['ui'] }
+export interface WindowGeometry { width: number; height: number; foot: Vec; ui: OverlayLayout['ui']; clip: OverlayLayout['clip'] }
 
 /** Window size and foot point. The UI strip moves under the cat when there is no room above it. */
-export function windowGeometry(m: CharacterManifest, scale: number, footY: number, workArea: Rect): WindowGeometry {
+export function windowGeometry(m: CharacterManifest, scale: number, at: Vec, workArea: Rect): WindowGeometry {
   const spriteW = m.frame.width * scale;
   const spriteH = m.frame.height * scale;
   const width = Math.ceil(Math.max(MIN_WIDTH, spriteW + SIDE * 2));
   const height = Math.ceil(spriteH + UI_HEIGHT) + BELOW_FEET;
-  const above = footY - m.origin.y * scale - UI_HEIGHT >= workArea.y;
+  const above = at.y - m.origin.y * scale - UI_HEIGHT >= workArea.y;
   const footInWindow = m.origin.y * scale + (above ? UI_HEIGHT : 0);
-  return { width, height, foot: { x: Math.round(width / 2), y: Math.round(footInWindow) }, ui: above ? 'above' : 'below' };
+  const footX = Math.round(width / 2);
+  const left = Math.round(at.x) - footX;
+  // Steps of 8 keep the overlay from laying out again on every pixel the cat walks.
+  const over = (px: number): number => Math.min(footX, Math.ceil(Math.max(0, px) / 8) * 8);
+  const clip = { left: over(workArea.x - left), right: over(left + width - workArea.x - workArea.width) };
+  return { width, height, clip, foot: { x: footX, y: Math.round(footInWindow) }, ui: above ? 'above' : 'below' };
 }
 
 /** Where the feet are while the cursor holds the scruff. */

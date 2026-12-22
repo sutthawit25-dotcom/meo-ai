@@ -7,6 +7,7 @@ Run:  python3 extract.py && python3 build.py
 import json, os
 import numpy as np
 from PIL import Image
+from scipy import ndimage as nd
 from legs import compose, Leg
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -161,6 +162,10 @@ def rig(name, bob=0.0, sway=0.0, tilt=0.0, tail=0.0, curl=0.0, squash=0.0, lean=
         n4 = sum(np.roll(solid, k, a).astype(int) for k, a in ((1, 0), (-1, 0), (1, 1), (-1, 1)))
         t[~solid & (n4 >= 3)] = INK
         hole = out[..., 3] == 0; out[hole] = t[hole]
+        # where the swinging tail opens a slit against the body, the outline closes it
+        full = out[..., 3] > 0; shut = nd.binary_closing(np.pad(full, 4), np.ones((3, 5)))[4:-4, 4:-4]
+        out[shut & ~full & (d < 30)] = INK
+        rim = hole & (t[..., 3] > 0) & ~nd.binary_erosion(np.pad(out[..., 3] > 0, 1))[1:-1, 1:-1]; out[rim] = INK
     at = lambda p: (p[0] + round(float(dx[int(np.clip(p[1], 0, H - 1)), int(np.clip(p[0], 0, W - 1))])), p[1] + round(float(dy[int(np.clip(p[1], 0, H - 1)), int(np.clip(p[0], 0, W - 1))])))
     return Frame(out, at(base.head), at(base.neck), base.tilt)
 
@@ -292,7 +297,9 @@ def meo_side(lid=None):
     base = pose('walk1'); ox, oy = base.o; p = (lid if lid is not None else base.px).copy()
     p[oy + 38:, ox + 47:] = 0; p[oy + 37:, :ox + 8] = 0; arch(p, oy + 43, ox + 10, ox + 46)
     m = (YY > oy + 30) & (XX < ox + 16) & (p[..., 3] > 0) & (p[..., :3].astype(int).sum(-1) > 620); p[m] = COLOURS[0]; q = (YY > oy + 30) & (XX < ox + 16) & (p[..., 3] > 0) & (p[..., 0] > 175); p[q] = COLOURS[0]   # haunch in coat colour
-    return p, [(ox + 43, oy + 36), (ox + 14, oy + 36), (ox + 46, oy + 37), (ox + 19, oy + 37)], oy + 35
+    from moves import chest
+    p = chest(p, (ox + 43, oy + 37), (9.5, 9.5), COLOURS[1], oy + 32)
+    return p, [(ox + 43, oy + 36), (ox + 14, oy + 36), (ox + 44, oy + 38), (ox + 19, oy + 37)], oy + 35
 
 
 def walk_frames(lid=None):
@@ -369,7 +376,7 @@ def build():
     def back(t):
         l, r = max(0, sin(t)), max(0, sin(t, .5))
         return rig('back', bob=1.1 * sin(2 * t), sway=1.0 * sin(t), tilt=0.02 * sin(t, .1), tail=8 * sin(t), curl=22 * sin(t, -.2),
-                   blobs=[(14, 45, 8, 0, -3.4 * l), (26, 47, 8, 0, -3.8 * r)])
+                   blobs=[(13, 45, 6, 0, -2.6 * l), (26, 48, 6, 0, -1.2 * r)])
     add('walk_up', loop(24, back), 27, stride=17, facing='none')
     add('run', run_frames(), 42, stride=84)
 
@@ -463,6 +470,17 @@ def build():
     add('excited', loop(16, bounce('excited', 7, 14, 1.6)), 24)
     add('angry', loop(20, lambda t: rig('angry', blobs=[(20, 14, 20, 0.5 * sin(3 * t), 1.2 * up01(t)), (44, 14, 16, 0, -1.6 * up01(t)), (50, 40, 10, 2.0 * sin(2 * t), 0)])), 15, facing='left')
     add('confused', loop(28, lambda t: rig('confused', bob=1.2 * up01(t), sway=1.8 * sin(t), tilt=0.05 * sin(t), tail=8 * sin(t), curl=18 * sin(t, -.2))), 13)
+
+    import moves
+    def face(name, lids_=None, mouth=None):
+        a = KEY[name].copy()
+        if mouth: a = moves.with_mouth(a, (25, 36) if name == 'idle' else (25, 34), mouth)
+        old = KEY[name]; KEY[name] = a
+        px = lids(name, lids_ == 'closed') if lids_ else pose(name).px
+        KEY[name] = old; return px
+    side = lambda l=None: meo_side(lids('walk1', l == 'closed') if l else None)
+    bowl = KEY['eating'][31:, :32].copy(); bowl[:4][bowl[:4, :, :3].astype(int).sum(-1) > 560] = 0
+    moves.add_moves(add, moves.Kit('walk1', side, face, COLOURS, 7, (7.4, 3.8), 7, (7, 16), bowl))
     return A
 
 
@@ -473,6 +491,8 @@ BRIDGES = [('sleep', '*', 'stretch', [7, 5, 3, 1], 18), ('*', 'sleep', 'stretch'
 def save(A, cid, name, order, grab):
     """Writes the sheets and manifest of one character."""
     out = os.path.join(HERE, '..', '..', 'assets', 'characters', cid); os.makedirs(os.path.join(out, 'fx'), exist_ok=True)
+    for old in os.listdir(out):                                         # sheets of moves that no longer exist
+        if old.endswith('.png') and old != 'icon.png' and old[:-4] not in A: os.remove(os.path.join(out, old))
     man = dict(id=cid, name=name, order=order, version=1, frame=dict(width=W, height=H), origin=dict(x=CX, y=BASE), grab=dict(x=grab[0], y=grab[1]), facing='right',
                animations={}, bridges=[{'from': a, 'to': b, 'via': v, 'frames': f, 'fps': r} for a, b, v, f, r in BRIDGES], fx={})
     for n, a in A.items():
@@ -502,4 +522,5 @@ def main(): save(build(), 'meo', 'MEO', 0, (68, 25))
 
 
 if __name__ == '__main__':
-    main()
+    import build                                                        # one shared copy of the module state
+    build.main()

@@ -1,9 +1,9 @@
 import type { CharacterBundle } from '@shared/character';
 import type { PetState, UserAction } from '@shared/pet';
 
-interface Props { bundle: CharacterBundle; state: PetState; onAction: (a: UserAction) => void; onPickCat: () => void; onDress: () => void; onMore: () => void }
+interface Props { name: string; onName: () => void; bundle: CharacterBundle; state: PetState; onAction: (a: UserAction) => void; onPickCat: () => void; onDress: () => void; onMore: () => void }
 
-export function QuickActions({ bundle, state, onAction, onPickCat, onDress, onMore }: Props) {
+export function QuickActions({ name, onName, bundle, state, onAction, onPickCat, onDress, onMore }: Props) {
   const asleep = state === 'SLEEPING';
   const hat = bundle.accessories.find((a) => a.def.anchor === 'head');
   const items: { action: UserAction; label: string; icon: string }[] = [
@@ -13,7 +13,9 @@ export function QuickActions({ bundle, state, onAction, onPickCat, onDress, onMo
     asleep ? { action: 'wake', label: 'ปลุก', icon: 'exclaim' } : { action: 'sleep', label: 'นอน', icon: 'zzz' },
   ];
   return (
-    <div data-hit className="flex gap-[9px] p-1">
+    <div data-hit className="flex flex-col items-center gap-[7px] p-1">
+      <button type="button" title="ตั้งชื่อแมว" onClick={onName} className="pixel-box max-w-[220px] cursor-pointer truncate px-3 py-0.5 text-[12px] leading-snug font-medium">{name} ✎</button>
+      <div className="flex flex-wrap justify-center gap-[9px]">
       {items.map(({ action, label, icon }) => {
         const file = bundle.manifest.fx[icon]?.file;
         return (
@@ -32,6 +34,7 @@ export function QuickActions({ bundle, state, onAction, onPickCat, onDress, onMo
         แต่งตัว
       </button>
       <button type="button" onClick={onMore} aria-label="เมนูเพิ่มเติม" className="pixel-box h-11 w-5 cursor-pointer text-base leading-none font-bold">⋮</button>
+      </div>
     </div>
   );
 }

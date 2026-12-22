@@ -30,9 +30,11 @@ export class PetController {
       speed: (animation) => groundSpeed(this.manifest, animation, this.settings.get().scale),
       canMove: () => !this.settings.get().locked,
       canSpeak: () => this.settings.get().speech,
+      name: () => this.name(),
     }, Date.now(), (view) => this.send(IPC.view, view));
     if (settings.get().paused) this.brain.setPaused(true, Date.now());
     settings.onChange((next, prev) => {
+      if (next.character === prev.character && next.names[next.character] !== prev.names[prev.character]) this.brain.named(Date.now());
       if (next.locked && !prev.locked) this.brain.interruptMove(Date.now());
       if (next.paused !== prev.paused) this.brain.setPaused(next.paused, Date.now());
       if (next.scale !== prev.scale || next.roam !== prev.roam) this.keepOnScreen();
@@ -77,10 +79,12 @@ export class PetController {
   layout(): OverlayLayout {
     const { scale, clickThrough, hat, neck } = this.settings.get();
     const g = this.geometry();
-    return { scale, foot: g.foot, ui: g.ui, clickThrough, hat, neck };
+    return { scale, foot: g.foot, ui: g.ui, clip: g.clip, clickThrough, name: this.name(), hat, neck };
   }
 
   act(action: UserAction): void { this.brain.act(action, Date.now()); }
+
+  name(): string { return this.settings.get().names[this.manifest.id] ?? this.manifest.name; }
 
   /** Swaps the cat in place; the new one keeps the position and says hello. */
   setCharacter(manifest: CharacterManifest): void {
@@ -188,7 +192,7 @@ export class PetController {
 
   private geometry() {
     const p = this.brain.position;
-    return windowGeometry(this.manifest, this.settings.get().scale, p.y, screen.getDisplayNearestPoint(p).workArea);
+    return windowGeometry(this.manifest, this.settings.get().scale, p, screen.getDisplayNearestPoint(p).workArea);
   }
 
   private applyWindow(): void {

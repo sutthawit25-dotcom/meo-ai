@@ -42,15 +42,17 @@ export class WebHost {
   private dragging = false;
   private left = 0;
   private layoutKey = '';
+  names: Record<string, string> = {};
   readonly outfit: { head: string | null; neck: string | null } = { head: null, neck: null };
 
-  constructor(private readonly frame: HTMLIFrameElement, private bundle: CharacterBundle, private readonly characters: CharacterInfo[], private readonly onSelect: (id: string) => void, private readonly onWear: (choice: Wear) => void, private readonly scale: number, private readonly ground: () => number, touch: boolean) {
+  constructor(private readonly frame: HTMLIFrameElement, private bundle: CharacterBundle, private readonly characters: CharacterInfo[], private readonly onSelect: (id: string) => void, private readonly onAskName: () => void, private readonly onWear: (choice: Wear) => void, private readonly scale: number, private readonly ground: () => number, touch: boolean) {
     const area = this.area('bottom');
     this.brain = new PetBrain({ x: area.x + area.width * 0.6, y: area.y + area.height }, {
       area: () => this.area('bottom'),
       speed: (a) => groundSpeed(this.bundle.manifest, a, scale),
       canMove: () => true,
       canSpeak: () => true,
+      name: () => this.name(),
     }, performance.now(), (v) => this.views.forEach((fn) => fn(v)));
 
     const subscribe = <T>(set: Set<T>) => (fn: T) => { set.add(fn); return () => { set.delete(fn); }; };
@@ -62,6 +64,7 @@ export class WebHost {
       action: (a) => { this.brain.act(a, performance.now()); },
       drag: (phase) => (phase === 'start' ? this.startDrag() : this.endDrag()),
       onCharacter: subscribe(this.swaps), selectCharacter: (id) => this.onSelect(id),
+      askName: () => this.onAskName(),
       wear: (choice) => this.onWear(choice),
       openMenu: () => { document.querySelector<HTMLElement>('#call')?.focus(); },
       log: (m) => console.error('[pet]', m),
@@ -94,6 +97,15 @@ export class WebHost {
     this.brain.greet(performance.now());
     this.place();
     this.swaps.forEach((fn) => fn());
+  }
+
+  private name(): string { return this.names[this.bundle.manifest.id] ?? this.bundle.manifest.name; }
+
+  setName(name: string): void {
+    const { [this.bundle.manifest.id]: _old, ...rest } = this.names;
+    this.names = name ? { ...rest, [this.bundle.manifest.id]: name } : rest;
+    this.place();
+    this.brain.named(performance.now());
   }
 
   wear({ slot, id }: Wear): void { this.outfit[slot] = id; this.place(); }
@@ -138,10 +150,10 @@ export class WebHost {
     return { ...a, y: a.y + a.height - height, height };
   }
 
-  private geometry() { return windowGeometry(this.bundle.manifest, this.scale, this.brain.position.y, this.desk()); }
+  private geometry() { return windowGeometry(this.bundle.manifest, this.scale, this.brain.position, this.desk()); }
   private layout(): OverlayLayout {
     const g = this.geometry();
-    return { scale: this.scale, foot: g.foot, ui: g.ui, clickThrough: false, hat: this.outfit.head, neck: this.outfit.neck };
+    return { scale: this.scale, foot: g.foot, ui: g.ui, clip: g.clip, clickThrough: false, name: this.name(), hat: this.outfit.head, neck: this.outfit.neck };
   }
 
   private place(): void {

@@ -7,7 +7,7 @@ import { readMeo, seeded } from './helpers';
 const area: Rect = { x: 100, y: 500, width: 1500, height: 200 };
 let locked = false;
 let speech = true;
-const world: BrainWorld = { area: () => area, speed: (a) => (a === 'run' ? 320 : 80), canMove: () => !locked, canSpeak: () => speech };
+const world: BrainWorld = { area: () => area, speed: (a) => (a === 'run' ? 320 : 80), canMove: () => !locked, canSpeak: () => speech, name: () => 'โมจิ' };
 
 function make(seed = 1) {
   const views: PetView[] = [];
@@ -118,6 +118,14 @@ describe('PetBrain', () => {
     expect(brain.position).toEqual(p);
     expect(views.slice(from).some((v) => v.moving)).toBe(false);
     expect(new Set(views.slice(from).map((v) => v.state)).size).toBeGreaterThan(5);
+  });
+
+  it('uses its name when it speaks', () => {
+    const { brain, now } = make();
+    expect(brain.view.say).toContain('โมจิ');
+    brain.named(now());
+    expect(brain.view.say).toContain('โมจิ');
+    expect(brain.view.say).not.toContain('{name}');
   });
 
   it('stays quiet when speech is off', () => {

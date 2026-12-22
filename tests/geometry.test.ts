@@ -2,7 +2,7 @@ import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_SETTINGS, parseSettings } from '@shared/settings';
+import { cleanName, DEFAULT_SETTINGS, NAME_MAX, parseSettings } from '@shared/settings';
 import { footArea, pickTarget } from '@services/pet/roam';
 import { footFromGrab, groundSpeed, windowGeometry } from '@services/pet/windowGeometry';
 import { SettingsStore } from '../electron/main/settingsStore';
@@ -28,10 +28,18 @@ describe('geometry', () => {
   });
 
   it('moves the bubble under the cat near the top of the screen', () => {
-    expect(windowGeometry(m, 2, 1080, workArea).ui).toBe('above');
-    const top = windowGeometry(m, 2, 200, workArea);
+    expect(windowGeometry(m, 2, { x: 900, y: 1080 }, workArea).ui).toBe('above');
+    const top = windowGeometry(m, 2, { x: 900, y: 200 }, workArea);
     expect(top.ui).toBe('below');
     expect(top.foot.y).toBeLessThan(top.height);
+  });
+
+  it('keeps bubbles and buttons on screen beside the edges', () => {
+    expect(windowGeometry(m, 2, { x: -900, y: 1080 }, workArea).clip).toEqual({ left: 0, right: 0 });
+    const g = windowGeometry(m, 2, { x: -70, y: 1080 }, workArea);
+    expect(g.clip.left).toBe(0);
+    expect(-70 - g.foot.x + g.width - g.clip.right).toBeLessThanOrEqual(0);
+    expect(windowGeometry(m, 2, { x: -1850, y: 1080 }, workArea).clip.left).toBeGreaterThan(0);
   });
 
   it('holds the cat by the same spot in both directions', () => {
@@ -54,6 +62,14 @@ describe('settings', () => {
     expect(parseSettings({ scale: 'big', locked: true, roam: 'moon' })).toEqual({ ...DEFAULT_SETTINGS, locked: true });
     expect(parseSettings(null)).toEqual(DEFAULT_SETTINGS);
     expect(parseSettings({ accessory: 'party-hat' })).toEqual({ ...DEFAULT_SETTINGS, hat: 'party-hat' });
+  });
+
+  it('cleans names without cutting Thai letters apart', () => {
+    expect(cleanName('  โม  จิ\n')).toBe('โม จิ');
+    expect(cleanName('   ')).toBe('');
+    const long = cleanName('น้ำ'.repeat(40));
+    expect([...new Intl.Segmenter('th', { granularity: 'grapheme' }).segment(long)]).toHaveLength(NAME_MAX);
+    expect(long.endsWith('น้ำ') || long.endsWith('น้')).toBe(true);
   });
 
   it('survives a restart and a corrupt file', () => {

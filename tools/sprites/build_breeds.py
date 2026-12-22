@@ -8,6 +8,7 @@ import os, sys
 import numpy as np
 from PIL import Image
 import build as B
+from moves import arm, chest, with_mouth, add_moves, Kit
 from build import INK, rig, loop, twitch, sin, up01, lerp_keys, pose, Frame, TAU
 
 B.H, B.BASE = 80, 78                      # some of these cats are taller than MEO
@@ -25,26 +26,26 @@ BREEDS = {
                   sleep=(28, (26, 8), (26, 28)), jump=(26, (36, 4), (34, 25)), play=(25, (24, 6), (24, 30)), happy=(26, (20, 5), (20, 32)), sad=(25, (24, 5), (24, 32))),
         eyes=dict(idle=((20, 19, 7, 7), (34, 19, 7, 7)), sit=((11, 18, 7, 6), (24, 18, 6, 6)), walk=((44, 14, 5, 6),)), mouth=(31, 27), sitmouth=(21, 25),
         legs=(rgb(246, 232, 222), rgb(255, 247, 238), rgb(206, 184, 176), rgb(222, 204, 196)), walk=(37, 9, 40, 34, (43, 33)), fur=(11, 18, 26, 33),
-        walktail=((-3, 0, 13, 26, (9, 27)), ((13, 0, 16, 14),)), tailblob=(4, 40, 11), happytail=(48, 32, 12), reach=6, size=(6.6, 3.9), sock=5, stamp=True),
+        walktail=((-3, 0, 13, 26, (9, 27)), ((13, 0, 16, 14),)), tailblob=(4, 40, 11), happytail=(48, 32, 12), reach=6, size=(6.6, 3.9), sock=5, gallop=8, clean=.72, stamp=True),
     'maine-coon': dict(name='เมนคูน', order=2,
         meta=dict(idle=(30, (33, 8), (33, 37)), blink=(28, (29, 8), (28, 33)), sit=(22, (22, 6), (23, 35)), walk=(30, (45, 8), (43, 35)), run=(27, (38, 9), (36, 31)),
                   sleep=(27, (20, 8), (20, 28)), jump=(26, (38, 6), (34, 28)), play=(25, (36, 6), (34, 25)), happy=(23, (21, 5), (22, 33)), sad=(23, (26, 5), (26, 31))),
         eyes=dict(idle=((27, 21, 7, 7), (41, 21, 6, 7)), sit=((13, 19, 8, 6), (27, 19, 7, 6)), walk=((47, 20, 6, 6),)), mouth=(38, 31), sitmouth=(24, 29),
         legs=(rgb(152, 122, 106), rgb(255, 246, 236), rgb(112, 86, 78), rgb(206, 180, 164)), walk=(47, 11, 43, 43, (49, 41)), fur=(15, 30, 31, 45),
-        walktail=((-3, 8, 14, 41, (11, 39)), ((14, 8, 18, 27),)), tailblob=(6, 45, 13), happytail=(42, 48, 9), reach=7),
+        walktail=((-3, 8, 14, 41, (11, 39)), ((14, 8, 18, 27), (-3, 41, 11, 44))), tailblob=(6, 45, 13), happytail=(42, 48, 9), reach=7),
     'british': dict(name='บริติชชอร์ตแฮร์', order=3,
         meta=dict(idle=(27, (32, 4), (31, 33)), blink=(28, (28, 6), (28, 32)), sit=(19, (19, 3), (19, 31)), walk=(29, (40, 4), (38, 31)), run=(26, (38, 5), (34, 28)),
                   sleep=(28, (20, 8), (20, 28)), jump=(26, (38, 5), (34, 28)), play=(23, (32, 5), (30, 26)), happy=(24, (18, 7), (21, 35)), sad=(20, (22, 6), (20, 32))),
         eyes=dict(idle=((26, 17, 5, 6), (40, 16, 5, 6)), sit=((13, 16, 6, 5), (26, 16, 5, 5)), walk=((38, 16, 5, 5), (49, 15, 4, 5))), mouth=(36, 26), sitmouth=(23, 24),
         legs=(rgb(176, 165, 174), rgb(186, 176, 184), rgb(122, 110, 124), rgb(128, 116, 130)), walk=(47, 9, 42, 42, (48, 38)), fur=(8, 27, 23, 43),
-        walktail=((-3, 5, 13, 24, (6, 26)), ((12, 5, 20, 19),)), tailblob=(4, 45, 11), happytail=(45, 42, 11), reach=7),
+        chest=rgb(190, 180, 188), walktail=((-3, 5, 13, 24, (6, 26)), ((12, 5, 20, 19),)), tailblob=(4, 45, 11), happytail=(45, 42, 11), reach=7),
     'siamese': dict(name='วิเชียรมาศ', order=4,
         meta=dict(idle=(28, (33, 10), (32, 37)), blink=(26, (28, 8), (28, 34)), sit=(20, (22, 9), (20, 35)), walk=(31, (42, 10), (42, 37)), run=(25, (36, 9), (35, 30)),
                   sleep=(28, (22, 10), (22, 30)), jump=(26, (36, 8), (34, 32)), play=(23, (30, 9), (28, 30)), happy=(22, (20, 10), (24, 37)), sad=(26, (34, 8), (32, 30))),
         eyes=dict(idle=((22, 22, 10, 11), (41, 21, 8, 10)), sit=((14, 22, 8, 9), (31, 21, 6, 9)), walk=((35, 22, 7, 9), (50, 20, 6, 9))), mouth=(38, 33), sitmouth=(27, 31),
         legs=(rgb(236, 208, 184), rgb(112, 80, 72), rgb(150, 116, 102), rgb(84, 60, 58)), walk=(50, 9, 45, 46, (50, 40)), fur=(13, 32, 28, 45),
-        walktail=((-3, 14, 11, 36, (9, 36)), ()), idletail=(-3, 31, 11, 55, (11, 55)), tailblob=None, happytail=(4, 52, 8), reach=7),
-    'orange': dict(name='แมวส้ม', order=5,
+        chest=rgb(253, 238, 222), walktail=((-3, 14, 11, 36, (9, 36)), ()), idletail=(-3, 31, 11, 55, (11, 55)), tailblob=None, happytail=(4, 52, 8), reach=7),
+    'orange': dict(name='แมวส้ม', order=5, clean=.70,
         meta=dict(idle=(30, (34, 7), (34, 35)), blink=(27, (28, 7), (28, 34)), sit=(23, (24, 7), (24, 34)), walk=(33, (48, 6), (45, 35)), run=(26, (40, 7), (36, 28)),
                   sleep=(27, (20, 8), (20, 26)), jump=(26, (36, 7), (34, 30)), play=(24, (32, 7), (30, 28)), happy=(22, (21, 7), (21, 38)), sad=(21, (24, 7), (22, 32))),
         eyes=dict(idle=((28, 19, 6, 7), (42, 18, 5, 7)), sit=((20, 19, 6, 7), (34, 17, 5, 7)), walk=((48, 19, 6, 7), (60, 19, 3, 6))), mouth=(38, 30), sitmouth=(30, 29),
@@ -95,25 +96,6 @@ def with_lids(p, eyes, closed):
             p[j, i] = INK
             if closed and w >= 7 and k < .7: p[j + 1, i] = INK
     return p
-
-
-def with_mouth(p, at, kind):
-    p = p.copy(); x, y = at
-    if kind == 'half':
-        p[y, x - 1:x + 2] = INK; p[y + 1, x - 1:x + 2] = RED; p[y + 2, x] = INK
-    elif kind == 'open':
-        p[y - 1, x - 2:x + 3] = INK; p[y:y + 3, x - 2:x + 3] = RED; p[y + 2, x - 1:x + 2] = PINK; p[y + 3, x - 1:x + 2] = INK
-        for j in range(y, y + 3): p[j, x - 3] = p[j, x + 3] = INK
-    return p
-
-
-def arm(px, a, b, thigh, sock, r=4.2):
-    """A raised paw: outlined all round except where it leaves the body."""
-    L = (b[0] - a[0]) ** 2 + (b[1] - a[1]) ** 2
-    t = np.clip(((XX - a[0]) * (b[0] - a[0]) + (YY - a[1]) * (b[1] - a[1])) / L, 0, 1)
-    d = np.hypot(XX - a[0] - t * (b[0] - a[0]), YY - a[1] - t * (b[1] - a[1]))
-    px[(d <= r) & (d > r - 1.1) & (t > .15)] = INK
-    core = d <= r - 1.1; px[core & (t > .45)] = sock; px[core & (t <= .45) & (t > .08)] = thigh
 
 
 def c_(cat): return cat.c['legs']
@@ -167,13 +149,15 @@ class Cat:
     def side(self, lids=None):
         yc, hind, front, hy, (cx, cy) = self.c['walk']; ox, oy = pose('walk').o; p = self.face('walk', lids)
         p[oy + cy:, ox + cx:] = 0; p[(YY > oy + hy - 9) & (XX < ox + hind - 7 + (YY - oy - hy + 9) * .7)] = 0; B.arch(p, oy + yc, ox + hind, ox + front)
-        z = hy - 2; return p, [(ox + front - 1, oy + z), (ox + hind + 3, oy + z), (ox + front + 3, oy + z + 1), (ox + hind + 8, oy + z + 1)], oy + hy - 4
+        nx, ny = self.c['meta']['walk'][2]; pale = self.c.get('chest', c_(self)[1]); z = hy - 2
+        p = chest(p, (ox + front + 1, oy + (ny + hy) / 2 + 2), self.c.get('breast', (9, 9.5)), pale, oy + ny - 2, clean=self.c.get('clean', .84 if 'chest' in self.c else 0))
+        return p, [(ox + front - 1, oy + z), (ox + hind + 3, oy + z), (ox + front + 1, oy + z + 1), (ox + hind + 8, oy + z + 1)], oy + hy - 4
 
     def walk(self, lids=None):
         p, hips, zone = self.side(lids); return B.side_walk('walk', p, hips, c_(self), self.c.get('sock', 5), zone, self.c['reach'], self.c.get('size', (7.2, 3.9)), amp=6, curl=13)
 
     def run(self):
-        p, hips, zone = self.side(); return B.side_run('walk', p, hips, c_(self), self.c.get('sock', 5), zone, self.c.get('size', (7.2, 3.8)), base=-9)
+        p, hips, zone = self.side(); return B.side_run('walk', p, hips, c_(self), self.c.get('sock', 5), zone, self.c.get('size', (7.2, 3.8)), reach=self.c.get('gallop', 11), base=-9)
 
     def tail_sprite(self):
         (x0, y0, x1, y1, _), extra = self.c['walktail']; k = B.KEY['walk']; m = np.zeros(k.shape[:2], bool)
@@ -238,7 +222,7 @@ class Cat:
         bl = pose('blink'); mx, my = bl.neck[0], bl.neck[1]
         def groom(t):
             f = rig('blink', bob=2.2 * up01(t), tilt=.04 * sin(t, .05), blobs=wag(t, 1.0)); lick = up01(t, .5); th, so, _, _ = c['legs']
-            arm(f.px, (mx - 8, my + 14), (mx - 3, my + 2 - 2.6 * lick), th, so)
+            arm(f.px, (mx - 8, my + 14), (mx - 3, my + 3 - 2.6 * lick), th, so, elbow=-1.5)
             return f
         add('groom', loop(18, groom), 15)
 
@@ -284,6 +268,8 @@ class Cat:
         for i, (x, y, w, h) in enumerate(c['eyes']['idle']):            # slanted brows
             for k in range(w + 1): cross[o[1] + y - 1 + int(round((k if i == 0 else w - k) * 3 / w)), o[0] + x + k] = INK
         add('angry', loop(20, lambda t: rig('idle', src=cross, bob=2.0 + .9 * sin(2 * t), sway=.5 * sin(3 * t), blobs=wag(2 * t, 2.4) + ((*earl['idle'], 8, -1.6, 1.8), (*ear['idle'], 8, 1.6, 1.8)))), 15)
+        kit = Kit('walk', self.side, self.face, c_(self), self.c.get('sock', 5), self.c.get('size', (7.2, 3.9)), self.c['reach'], (6, 13), bowl)
+        add_moves(add, kit)
         return A
 
     def grab(self):

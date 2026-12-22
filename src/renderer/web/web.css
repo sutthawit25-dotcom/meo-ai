@@ -24,6 +24,10 @@ h1 { margin: 0; font: 700 clamp(56px, 11vw, 104px)/1 ui-monospace, Consolas, mon
 .cat { display: grid; justify-items: center; gap: 2px; width: 84px; padding: 6px 2px 4px; font-size: 12px; line-height: 1.3; }
 .cat img { width: 66px; height: 60px; image-rendering: pixelated; }
 .cat[aria-pressed='true'] { background: var(--orange); }
+.naming { display: flex; align-items: center; gap: 14px; padding: 4px; margin: 0 0 16px; font-weight: 600; }
+.naming input { width: 180px; min-width: 0; padding: 5px 12px; border: 0; color: var(--ink); background: #fff; font: inherit; box-shadow: 0 -4px var(--ink), 0 4px var(--ink), -4px 0 var(--ink), 4px 0 var(--ink); }
+.naming input:focus-visible { outline: 3px solid #2d6da8; outline-offset: 7px; }
+.naming .button { padding: 5px 14px; }
 .items { display: flex; gap: 11px; padding: 4px; margin: 0 0 14px; }
 .item { flex: 0 0 42px; height: 40px; padding: 2px; display: grid; place-items: center; line-height: 1; }
 .item img { width: 38px; height: 34px; object-fit: contain; image-rendering: pixelated; }

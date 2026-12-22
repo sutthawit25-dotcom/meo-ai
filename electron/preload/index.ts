@@ -1,5 +1,5 @@
 import { contextBridge, ipcRenderer, type IpcRendererEvent } from 'electron';
-import type { MeoPetApi } from '@shared/ipc';
+import type { MeoNameApi, MeoPetApi } from '@shared/ipc';
 
 // Types only from @shared/ipc: importing its schemas would pull zod into the preload.
 const listen = <T>(channel: string) => (fn: (value: T) => void) => {
@@ -20,10 +20,17 @@ const api: MeoPetApi = {
   drag: (phase) => ipcRenderer.send('pet:drag', phase),
   selectCharacter: (id) => ipcRenderer.send('pet:select', id),
   wear: (choice) => ipcRenderer.send('pet:wear', choice),
+  askName: () => ipcRenderer.send('pet:ask-name'),
   onCharacter: listen('pet:character'),
   openMenu: () => ipcRenderer.send('pet:menu'),
   windowX: () => window.screenX,
   log: (message) => ipcRenderer.send('pet:log', message),
 };
 
+const naming: MeoNameApi = {
+  init: () => ipcRenderer.invoke('name:init'),
+  save: (name) => ipcRenderer.send('name:save', name),
+};
+
 contextBridge.exposeInMainWorld('meo', api);
+contextBridge.exposeInMainWorld('meoName', naming);

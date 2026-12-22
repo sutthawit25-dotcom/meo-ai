@@ -11,6 +11,8 @@ export interface BrainWorld {
   speed(animation: string): number;
   canMove(): boolean;
   canSpeak(): boolean;
+  /** Fills {name} in what the cat says. */
+  name(): string;
 }
 
 interface Running { activity: Activity; index: number; endsAt: number; target: Vec | null }
@@ -72,6 +74,8 @@ export class PetBrain {
     return this.request(USER_ACTIVITIES[action], now);
   }
 
+  /** Reacts to being given a name. */
+  named(now: number): boolean { return this.request(USER_ACTIVITIES.named, now); }
   greet(now: number): boolean { return this.request(USER_ACTIVITIES.greet, now); }
 
   call(to: Vec, now: number): boolean {
@@ -159,7 +163,7 @@ export class PetBrain {
   private enter(activity: Activity, index: number, step: Step, now: number): boolean {
     if (step.kind === 'anim') {
       this.run = { activity, index, endsAt: now + between(this.rng, step.ms), target: null };
-      const say = step.say && this.world.canSpeak() ? (pick(this.rng, step.say) ?? null) : null;
+      const say = step.say && this.world.canSpeak() ? (pick(this.rng, step.say)?.replaceAll('{name}', this.world.name()) ?? null) : null;
       this.update({ state: step.state, animation: step.animation, fx: step.fx ?? null, say, moving: false });
       return true;
     }

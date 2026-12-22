@@ -9,7 +9,7 @@ type BooleanKey = { [K in keyof Settings]: Settings[K] extends boolean ? K : nev
 export class PetTray {
   private readonly tray: Tray;
 
-  constructor(icon: string, private readonly settings: SettingsStore, private readonly controller: PetController, private readonly accessories: CharacterBundle['accessories'], private readonly characters: CharacterInfo[]) {
+  constructor(icon: string, private readonly settings: SettingsStore, private readonly controller: PetController, private readonly accessories: CharacterBundle['accessories'], private readonly characters: CharacterInfo[], private readonly askName: () => void) {
     this.tray = new Tray(nativeImage.createFromPath(icon));
     this.tray.setToolTip('MEO AI – Your Little Desktop Cat');
     this.tray.on('double-click', () => settings.set({ visible: !settings.get().visible }));
@@ -38,8 +38,9 @@ export class PetTray {
       { label: s.paused ? 'ให้แมวเล่นต่อ' : 'พักแมวไว้ก่อน', click: set({ paused: !s.paused }) },
       { type: 'separator' },
       { label: 'เลือกแมว', submenu: this.characters.map(({ id, name, icon }) => ({
-        label: name, type: 'radio' as const, checked: s.character === id, icon: nativeImage.createFromDataURL(icon).resize({ height: 20 }), click: set({ character: id }),
+        label: s.names[id] ? `${s.names[id]} (${name})` : name, type: 'radio' as const, checked: s.character === id, icon: nativeImage.createFromDataURL(icon).resize({ height: 20 }), click: set({ character: id }),
       })) },
+      { label: `ตั้งชื่อแมว (${this.controller.name()})…`, click: () => this.askName() },
       { label: 'เล่นกับแมว', enabled: can, submenu: [
         { label: 'ลูบหัว', click: () => this.controller.act('pet') },
         { label: 'ให้อาหาร', click: () => this.controller.act('feed') },

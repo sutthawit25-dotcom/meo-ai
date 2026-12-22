@@ -218,7 +218,7 @@ for order, (k, v) in enumerate(ART.items()):
     a[edge & ~solid] = (*PAL['K'], 255)
     d = os.path.join(OUT, k); os.makedirs(d, exist_ok=True); Image.fromarray(a).save(os.path.join(d, 'image.png'))
     oy = (h + 1 + anchor) if slot == 'head' else anchor + 1
-    hide = [] if slot == 'head' else ['walk_up', 'sleep', 'dragged', 'eating']
+    hide = [] if slot == 'head' else ['walk_up', 'sleep', 'dragged', 'eating', 'drink']
     json.dump(dict(id=k, name=name, order=order, image='image.png', anchor=slot, origin=dict(x=(w + 2) // 2 - shift, y=oy), hideIn=hide), open(os.path.join(d, 'accessory.json'), 'w'), ensure_ascii=False, indent=1)
     index.append(k)
 json.dump(index, open(os.path.join(OUT, 'index.json'), 'w'), indent=1)

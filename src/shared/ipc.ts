@@ -17,6 +17,9 @@ export const IPC = {
   character: 'pet:character',
   select: 'pet:select',
   wear: 'pet:wear',
+  askName: 'pet:ask-name',
+  nameInit: 'name:init',
+  nameSave: 'name:save',
 } as const;
 
 export const actionSchema = z.enum(['pet', 'poke', 'feed', 'play', 'sleep', 'wake', 'jump']);
@@ -31,12 +34,19 @@ export interface OverlayLayout {
   foot: { x: number; y: number };
   /** Side of the cat on which bubbles and buttons fit on screen. */
   ui: 'above' | 'below';
+  /** How much of the window hangs over the left and right screen edges; bubbles and buttons stay clear of it. */
+  clip: { left: number; right: number };
   clickThrough: boolean;
+  /** What the owner calls this cat. */
+  name: string;
   hat: string | null;
   neck: string | null;
 }
 
 export interface PetInit { bundle: CharacterBundle; characters: CharacterInfo[]; layout: OverlayLayout; view: PetView }
+
+export interface NameInit { breed: string; name: string; icon: string }
+export interface MeoNameApi { init(): Promise<NameInit>; save(name: string | null): void }
 
 export interface MeoPetApi {
   init(): Promise<PetInit>;
@@ -52,6 +62,8 @@ export interface MeoPetApi {
   openMenu(): void;
   selectCharacter(id: string): void;
   wear(choice: Wear): void;
+  /** Opens the naming window. */
+  askName(): void;
   /** Another cat was chosen: call init() again. */
   onCharacter(fn: () => void): () => void;
   log(message: string): void;

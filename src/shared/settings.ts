@@ -2,8 +2,19 @@ import { z } from 'zod';
 
 export const PET_SCALES = [1, 1.5, 2, 3, 4] as const;
 
+export const NAME_MAX = 16;
+/** Trims and drops characters that would break the bubble; empty means "use the breed name". */
+export function cleanName(raw: string): string {
+  const text = raw.normalize('NFC').replace(/[\p{Cc}\p{Cf}]/gu, '').replace(/\s+/g, ' ').trim();
+  // Count what a reader sees as one letter: Thai vowels and tone marks belong to their consonant.
+  const letters = [...new Intl.Segmenter('th', { granularity: 'grapheme' }).segment(text)].map((x) => x.segment);
+  return letters.slice(0, NAME_MAX).join('').trim();
+}
+
 export const settingsSchema = z.object({
   character: z.string().default('meo'),
+  /** Names given by the owner, per cat. */
+  names: z.record(z.string(), z.string()).default({}),
   hat: z.string().nullable().default(null),
   neck: z.string().nullable().default(null),
   scale: z.number().min(1).max(4).default(2),

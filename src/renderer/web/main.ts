@@ -1,10 +1,13 @@
 import type { Wear } from '@shared/ipc';
+import { cleanName } from '@shared/settings';
+import { z } from 'zod';
 import '../pet/api';
 import { loadBundle, loadCharacterList, WebHost } from './webHost';
 
 const $ = <T extends HTMLElement>(id: string): T => document.getElementById(id) as T;
 const status = $('status');
 const KEY = 'meo-cat';
+const NAMES = 'meo-names';
 const SLOTS = { head: 'meo-hat', neck: 'meo-neck' } as const;
 
 const remembered = (key: string): string | null => { try { return localStorage.getItem(key); } catch { return null; } };
@@ -30,7 +33,15 @@ async function start(): Promise<void> {
     $('cats').append(button);
     return [id, button] as const;
   }));
-  const mark = (): void => buttons.forEach((b, id) => b.setAttribute('aria-pressed', String(id === current)));
+  const nameBox = $<HTMLInputElement>('name');
+  const mark = (): void => {
+    buttons.forEach((b, id) => {
+      b.setAttribute('aria-pressed', String(id === current));
+      b.lastChild!.textContent = host.names[id] ?? cats.find((c) => c.id === id)!.name;
+    });
+    nameBox.value = host.names[current] ?? '';
+    nameBox.placeholder = cats.find((c) => c.id === current)!.name;
+  };
 
   const choose = async (id: string): Promise<void> => {
     wanted = id;
@@ -52,7 +63,15 @@ async function start(): Promise<void> {
 
   const frame = $<HTMLIFrameElement>('pet');
   const touch = matchMedia('(pointer: coarse)').matches;
-  const host = new WebHost(frame, bundle, cats, (id) => void choose(id), (choice) => wear(choice), innerWidth < 640 ? 1.5 : 2, () => innerHeight - 12, touch);
+  const host = new WebHost(frame, bundle, cats, (id) => void choose(id), () => $<HTMLInputElement>('name').focus(), (choice) => wear(choice), innerWidth < 640 ? 1.5 : 2, () => innerHeight - 12, touch);
+  try { host.names = z.record(z.string(), z.string()).parse(JSON.parse(remembered(NAMES) ?? '{}')); } catch { /* start without names */ }
+  $('naming').addEventListener('submit', (e) => {
+    e.preventDefault();
+    host.setName(cleanName(nameBox.value));
+    remember(NAMES, JSON.stringify(host.names));
+    nameBox.blur();
+    mark();
+  });
   window.meo = host.api;
   frame.addEventListener('load', () => host.watchFrame());
   frame.src = './pet/index.html';

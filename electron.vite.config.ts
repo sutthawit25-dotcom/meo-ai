@@ -23,6 +23,6 @@ export default defineConfig({
     root: resolve('src/renderer'),
     resolve: { alias },
     plugins: [react(), tailwindcss()],
-    build: { rollupOptions: { input: { pet: resolve('src/renderer/pet/index.html') } } },
+    build: { rollupOptions: { input: { pet: resolve('src/renderer/pet/index.html'), name: resolve('src/renderer/name/index.html') } } },
   },
 });

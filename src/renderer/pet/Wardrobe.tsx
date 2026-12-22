@@ -19,7 +19,7 @@ export function Wardrobe({ accessories, hat, neck, onWear }: Props) {
           <button key={id} type="button" aria-pressed={slot === id} onClick={() => setSlot(id)} className={`pixel-box h-5 w-16 cursor-pointer text-[11px] leading-none font-medium ${slot === id ? 'pixel-box-on' : ''}`}>{label}</button>
         ))}
       </div>
-      <div className="grid grid-cols-6 gap-[7px]">
+      <div className="flex max-w-[251px] flex-wrap justify-center gap-[7px]">
         <button type="button" title="ไม่ใส่" aria-label="ไม่ใส่" aria-pressed={worn === null} onClick={() => onWear({ slot, id: null })} className={`${cell} ${worn === null ? 'pixel-box-on' : ''}`}>✕</button>
         {items.map(({ def, image }) => (
           <button key={def.id} type="button" title={def.name} aria-label={def.name} aria-pressed={worn === def.id} onClick={() => onWear({ slot, id: def.id })} className={`${cell} ${worn === def.id ? 'pixel-box-on' : ''}`}>

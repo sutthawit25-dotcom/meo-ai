@@ -26,6 +26,13 @@ const SEC = 1000;
 /** What the cat may decide to do by itself. Add an entry here to teach it something new. */
 export const AUTONOMOUS_ACTIVITIES: readonly Activity[] = [
   { id: 'stand', priority: Priority.AUTONOMOUS, weight: 20, cooldownMs: 4 * SEC, steps: [anim('IDLE', 'idle', [3000, 7000])] },
+  { id: 'stand_side', priority: Priority.AUTONOMOUS, weight: 12, cooldownMs: 20 * SEC, steps: [anim('IDLE', 'stand', [3000, 6000])] },
+  { id: 'look_both_ways', priority: Priority.AUTONOMOUS, weight: 10, cooldownMs: 30 * SEC, steps: [anim('CURIOUS', 'look_around', [3000, 6000])] },
+  { id: 'yawn', priority: Priority.AUTONOMOUS, weight: 6, cooldownMs: 90 * SEC, steps: [anim('IDLE', 'yawn', [2150, 2150]), anim('SITTING', 'sit', [3000, 6000])] },
+  { id: 'slow_blink', priority: Priority.AUTONOMOUS, weight: 6, cooldownMs: 90 * SEC, steps: [anim('HAPPY', 'slow_blink', [2350, 2350], { fx: 'heart' }), anim('IDLE', 'idle', [1500, 3000])] },
+  { id: 'shake', priority: Priority.AUTONOMOUS, weight: 5, cooldownMs: 100 * SEC, steps: [anim('GROOMING', 'shake', [1000, 1000]), anim('SITTING', 'sit', [2000, 4000])] },
+  { id: 'sneeze', priority: Priority.AUTONOMOUS, weight: 3, cooldownMs: 200 * SEC, steps: [anim('SURPRISED', 'sneeze', [1300, 1300]), anim('IDLE', 'idle', [1500, 3000])] },
+  { id: 'drink', priority: Priority.AUTONOMOUS, weight: 5, cooldownMs: 180 * SEC, steps: [walk([80, 240], 0), anim('EATING', 'drink', [4000, 7000]), anim('GROOMING', 'groom', [2000, 3500])] },
   { id: 'stroll', priority: Priority.AUTONOMOUS, weight: 28, cooldownMs: 5 * SEC, steps: [walk([90, 420]), anim('IDLE', 'idle', [1200, 3000])] },
   { id: 'look_around', priority: Priority.AUTONOMOUS, weight: 12, cooldownMs: 20 * SEC, steps: [anim('CURIOUS', 'curious', [2500, 4500], { fx: 'question' }), anim('IDLE', 'idle', [800, 2000])] },
   { id: 'sit_rest', priority: Priority.AUTONOMOUS, weight: 14, cooldownMs: 25 * SEC, steps: [anim('SITTING', 'sit', [6000, 14000])] },
@@ -57,7 +64,7 @@ export const AUTONOMOUS_ACTIVITIES: readonly Activity[] = [
     anim('IDLE', 'stretch', [1500, 1500]), walk([80, 240]),
   ] },
   { id: 'chatter', priority: Priority.AUTONOMOUS, weight: 4, cooldownMs: 300 * SEC, steps: [
-    anim('TALKING', 'talking', [2600, 3200], { say: ['เหมียว~', 'เมี้ยว!', 'วันนี้อากาศน่านอนเนอะ', 'ขอยืดเส้นแป๊บนึงนะ', 'พักสายตาบ้างก็ดีนะ'] }),
+    anim('TALKING', 'talking', [2600, 3200], { say: ['เหมียว~', 'เมี้ยว!', 'วันนี้อากาศน่านอนเนอะ', 'ขอยืดเส้นแป๊บนึงนะ', 'พักสายตาบ้างก็ดีนะ', '{name} หิวนิดนึงแล้ว', '{name} อยู่ตรงนี้นะ'] }),
   ] },
 ];
 
@@ -73,7 +80,8 @@ export const USER_ACTIVITIES = {
   wake: user('user_wake', [anim('IDLE', 'stretch', [1500, 1500]), anim('IDLE', 'idle', [1500, 2500])]),
   jump: user('user_jump', [anim('JUMPING', 'jump', [820, 820]), anim('HAPPY', 'happy', [900, 1200])]),
   dropped: user('user_dropped', [anim('SURPRISED', 'surprised', [1000, 1000]), anim('SITTING', 'sit', [3500, 6000])]),
-  greet: user('user_greet', [anim('HAPPY', 'happy', [2000, 2600], { fx: 'heart', say: ['เหมียว! มาแล้ว~'] }), anim('IDLE', 'idle', [1500, 2500])]),
+  greet: user('user_greet', [anim('HAPPY', 'happy', [2000, 2600], { fx: 'heart', say: ['{name} มาแล้ว~', 'เหมียว! {name} เองนะ'] }), anim('IDLE', 'idle', [1500, 2500])]),
+  named: user('user_named', [anim('HAPPY', 'happy', [2600, 3200], { fx: 'heart', say: ['ชื่อ {name} เหรอ? ชอบจัง!', '{name}… เพราะดีนะ!'] }), anim('SITTING', 'sit', [1500, 2500])]),
 } as const;
 
 export const callTo = (to: Vec): Activity => user('user_call', [

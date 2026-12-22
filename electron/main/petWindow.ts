@@ -24,8 +24,8 @@ export function createPetWindow(alwaysOnTop: boolean): BrowserWindow {
   return win;
 }
 
-export async function loadPetPage(win: BrowserWindow): Promise<void> {
+export async function loadPage(win: BrowserWindow, page: 'pet' | 'name'): Promise<void> {
   const devUrl = process.env['ELECTRON_RENDERER_URL'];
-  if (devUrl) await win.loadURL(`${devUrl}/pet/index.html`);
-  else await win.loadFile(join(import.meta.dirname, '../renderer/pet/index.html'));
+  if (devUrl) await win.loadURL(`${devUrl}/${page}/index.html`);
+  else await win.loadFile(join(import.meta.dirname, `../renderer/${page}/index.html`));
 }

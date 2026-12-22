@@ -4,10 +4,10 @@ import type { CharacterBundle, CharacterInfo } from '@shared/character';
 import { actionSchema, dragSchema, IPC, wearSchema, type Wear, type PetInit } from '@shared/ipc';
 import type { PetController } from './petController';
 
-interface Deps { win: BrowserWindow; controller: PetController; bundle: () => CharacterBundle; characters: CharacterInfo[]; select: (id: string) => void; wear: (choice: Wear) => void; openMenu: () => void }
+interface Deps { win: BrowserWindow; controller: PetController; bundle: () => CharacterBundle; characters: CharacterInfo[]; select: (id: string) => void; wear: (choice: Wear) => void; askName: () => void; openMenu: () => void }
 
 /** All renderer input is checked: right window, right shape. */
-export function registerPetIpc({ win, controller, bundle, characters, select, wear, openMenu }: Deps): void {
+export function registerPetIpc({ win, controller, bundle, characters, select, wear, askName, openMenu }: Deps): void {
   const trusted = (e: IpcMainEvent | IpcMainInvokeEvent): boolean => !win.isDestroyed() && e.sender === win.webContents;
   const on = <T>(channel: string, schema: z.ZodType<T>, fn: (value: T) => void): void => {
     ipcMain.on(channel, (event, raw: unknown) => {
@@ -28,6 +28,7 @@ export function registerPetIpc({ win, controller, bundle, characters, select, we
   on(IPC.drag, dragSchema, (p) => (p === 'start' ? controller.startDrag() : controller.endDrag()));
   on(IPC.select, z.enum(characters.map((c) => c.id)), select);
   on(IPC.wear, wearSchema, wear);
+  on(IPC.askName, z.undefined(), askName);
   on(IPC.menu, z.undefined(), openMenu);
   on(IPC.log, z.string().max(2000), (m) => console.error('[overlay]', m));
 }

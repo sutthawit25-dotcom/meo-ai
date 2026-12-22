@@ -69,14 +69,14 @@ export function PetOverlay({ init }: { init: PetInit }) {
     <div ref={host} className="font-pet relative h-full w-full">
       <div
         className={`pointer-events-none absolute inset-x-0 z-10 flex justify-center ${below ? 'items-start' : 'items-end'}`}
-        style={below ? { top: layout.foot.y + 10, bottom: 0 } : { top: 0, height: Math.max(0, spriteTop + 2) }}
+        style={{ paddingLeft: layout.clip.left, paddingRight: layout.clip.right, ...(below ? { top: layout.foot.y + 10, bottom: 0 } : { top: 0, height: Math.max(0, spriteTop + 2) }) }}
       >
         {menu && !view.paused ? (
           <div className="pointer-events-auto">{panel === 'cats'
             ? <CatPicker characters={init.characters} current={init.bundle.manifest.id} onPick={(id) => { setMenu(0); api.selectCharacter(id); }} />
             : panel === 'wardrobe'
               ? <Wardrobe accessories={init.bundle.accessories} hat={layout.hat} neck={layout.neck} onWear={(choice) => { setMenu(Date.now()); api.wear(choice); }} />
-            : <QuickActions bundle={init.bundle} state={view.state} onAction={act} onPickCat={() => show('cats')} onDress={() => show('wardrobe')} onMore={() => { setMenu(0); api.openMenu(); }} />}</div>
+            : <QuickActions name={layout.name} onName={() => { setMenu(0); api.askName(); }} bundle={init.bundle} state={view.state} onAction={act} onPickCat={() => show('cats')} onDress={() => show('wardrobe')} onMore={() => { setMenu(0); api.openMenu(); }} />}</div>
         ) : view.say ? <SpeechBubble text={view.say} /> : null}
       </div>
     </div>
