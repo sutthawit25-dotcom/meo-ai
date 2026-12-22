@@ -72,7 +72,7 @@ tools/sprites/       สคริปต์สร้าง Sprite จากภา
 
 ### ออกเวอร์ชันใหม่
 
-แก้เลข `version` ใน `package.json` แล้ว push แท็กเดียวกัน เช่น `v0.2.1` GitHub Actions จะทดสอบ สร้างตัวติดตั้งบน Windows และลงใน Releases ให้ ส่วนหน้าเว็บอัปเดตทุกครั้งที่ push เข้า `main`
+แก้เลข `version` ใน `package.json` แล้ว push แท็กเดียวกัน เช่น `v0.2.1` (หรือกดสร้าง Release ด้วยแท็กนั้นบนหน้า GitHub) GitHub Actions จะทดสอบ สร้างตัวติดตั้งบน Windows และลงใน Releases ให้ ส่วนหน้าเว็บอัปเดตทุกครั้งที่ push เข้า `main`
 
 ### เพิ่มเครื่องแต่งตัว
 
