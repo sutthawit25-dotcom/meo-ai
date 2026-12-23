@@ -1,0 +1,28 @@
+name: Clicks on real Windows
+on:
+  push:
+    branches: [test-windows]
+jobs:
+  clicks:
+    runs-on: windows-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - run: npx electron-vite build
+      - name: Previous version for comparison
+        shell: bash
+        run: |
+          git worktree add ../before "$(cat tests/windows/compare-with)"
+          cd ../before && npm ci && npx electron-vite build
+      - run: node tests/windows/clicks.mjs ../before before
+        continue-on-error: true
+        timeout-minutes: 12
+      - run: node tests/windows/clicks.mjs . now
+        continue-on-error: true
+        timeout-minutes: 12
+      - run: Get-Content windows-clicks.txt
+        shell: pwsh
