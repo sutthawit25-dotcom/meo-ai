@@ -114,7 +114,14 @@ class Cat:
         B.KEY.clear(); B.TAILS.clear(); B.TAIL_EXTRA.clear(); B.META.clear()
         for n, (cx, head, neck) in self.c['meta'].items():
             B.KEY[n] = np.array(Image.open(os.path.join(d, n + '.png')).convert('RGBA')); B.META[n] = (cx, head, neck, 0)
-        for n, eyes in self.c['eyes'].items(): open_eyes(B.KEY[n], eyes, self.c.get('stamp', False))
+        if cid == 'siamese':
+            import siamese
+            for n in siamese.FACES:
+                B.KEY[n], eyes, mouth = siamese.redraw(B.KEY[n], n)
+                if n in self.c['eyes']: self.c['eyes'][n] = eyes
+                if n in ('idle', 'sit'): self.c['mouth' if n == 'idle' else 'sitmouth'] = mouth
+        else:
+            for n, eyes in self.c['eyes'].items(): open_eyes(B.KEY[n], eyes, self.c.get('stamp', False))
         box, extra = self.c['walktail']; B.TAILS['walk'] = box; B.TAIL_EXTRA['walk'] = extra
         if 'idletail' in self.c: B.TAILS['idle'] = self.c['idletail']
         self.make_meo_poses()
