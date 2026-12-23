@@ -7,8 +7,10 @@ All coordinates below are pixels inside a key pose.
 import os, sys
 import numpy as np
 from PIL import Image
+from scipy import ndimage as nd
 import build as B
 import life
+from legs import darker
 from moves import standing, arm, chest, with_mouth, add_moves, Kit
 from build import INK, rig, loop, twitch, sin, up01, lerp_keys, pose, Frame, TAU
 
@@ -112,7 +114,7 @@ class Cat:
         for n, eyes in self.c['eyes'].items(): open_eyes(B.KEY[n], eyes, self.c.get('stamp', False))
         box, extra = self.c['walktail']; B.TAILS['walk'] = box; B.TAIL_EXTRA['walk'] = extra
         if 'idletail' in self.c: B.TAILS['idle'] = self.c['idletail']
-        self.make_back()
+        self.make_back(); self.make_meo_poses()
 
     def face(self, name, lids=None, mouth=None):
         k = B.KEY[name].copy()
@@ -200,7 +202,7 @@ class Cat:
 
     def actor(self, bowl, kit):
         """Which artwork this breed uses for each motion, and where its ears, paws and tail are in it."""
-        c = self.c; art = dict(petting='blink', groom='blink', eating='blink', curious='idle', confused='idle', surprised='idle', talking='idle', angry='idle', listening='sit', thinking='sit',
+        c = self.c; art = dict(petting='blink', curious='idle', confused='idle', surprised='idle', talking='idle', angry='idle', listening='sit', thinking='sit',
                                excited='happy', crouch='walk', air='jump', dragged='jump', stretch='walk')
         cross = self.face('idle', 'half'); o = pose('idle').o
         for i, (x, y, w, h) in enumerate(c['eyes']['idle']):            # slanted brows
@@ -210,7 +212,7 @@ class Cat:
             for y, x in zip(*np.nonzero(tear)):                                             # cats do not cry
                 near = [tuple(k[j, i]) for j in range(max(0, y - 5), min(k.shape[0], y + 6)) for i in range(max(0, x - 5), min(k.shape[1], x + 6)) if k[j, i, 3] and not tear[j, i] and k[j, i, :3].astype(int).sum() > 480 and k[j, i, 0] > k[j, i, 2]]
                 if near: k[y, x] = max(set(near), key=near.count)
-        bh, bw = bowl.shape[:2]; bl = pose('blink'); mx, my = bl.neck[0], bl.neck[1]; self.bowl = (mx - bw // 2, BASE + 1 - bh)
+        bh, bw = bowl.shape[:2]; bl = pose('blink'); mx, my = bl.neck[0], bl.neck[1]
         ph, pw = B.KEY['play'].shape[:2]; jh, jw = B.KEY['jump'].shape[:2]
         def ear(role, side, back, down):
             if role == 'sleep': side = -1
@@ -218,17 +220,18 @@ class Cat:
         wag_ = [0.0, 0.0]
         def tail(role, wag, tip):
             name = art.get(role, role); a = .10 * wag + .11 * tip; wag_[:] = [wag, tip]
+            if role == 'eating': return {}, [(63, 26 + self.eat_up, 12, .14 * tip, 0)]
             if name == 'happy': hx, hy, hr = c['happytail']; s_ = 1 if hx > 20 else -1; return {}, [(hx, hy, hr, s_ * a, -.35 * abs(a))]
             if name == 'idle' and 'idletail' in c: return dict(tail=wag, tip=tip), []
             return {}, [(*c['tailblob'], a, -.4 * abs(a))] if name in ('idle', 'blink') and c['tailblob'] else []
-        def paw(role, dx, dy): return [(28, 38, 8, dx, dy)] if role == 'sleep' else []
+        def paw(role, dx, dy): return [(28, 38, 8, dx, dy)] if role == 'sleep' else [(15, 41 + self.wash_up, 9, dx, dy)]
         def draw(role, lid, mouth, blobs=(), sleep=0.0, lick=0.0, dip=0.0, jaw=0.0, half=False, toy=0.0, hang=None, rise=0.0, bow=None, **kw):
             if role == 'crouch': return standing(kit, tail=.6 * wag_[0], curl=.6 * wag_[1], low=kw['low'], back=kw['back'], nod=kw['nod'])
             name = art.get(role, role); src = None; blobs = list(blobs)
             if role == 'angry': src = cross
             elif name in ('idle', 'sit') and (lid or mouth not in (None,)): src = self.face(name, lid if lid in ('half', 'closed') else None, mouth)
             if role == 'sleep': blobs += [(26, 4, 27, .5 * sleep, -2.4 * sleep)]
-            if role == 'eating': kw['bob'] = 9 + 2.6 * dip; kw['squash'] = .05; kw['sway'] = .6 * jaw
+            if role == 'eating': blobs += [(23, 12 + self.eat_up, 21, .5 * jaw, 2.0 * dip - .8), (23, 26 + self.eat_up, 7, 0, .7 * jaw)]
             if role == 'play': kw['sway'] = kw.get('sway', 0) * (-1 if half else 1); blobs += [(pw - 8, ph - 8, 12, toy, 0), (8, ph - 22, 10, -.10 * kw.pop('wag', 0), 0)]
             if hang is not None:
                 q = hang; kw = dict(lift=9, lean=.026 * sin(q)); blobs += [(12, jh - 6, 10, -1.1 * sin(q, -.12), .6 * up01(q)), (jw - 8, jh - 18, 9, -.9 * sin(q, -.18), .6 * up01(q, .1)), (5, 18, 9, -1.0 * sin(q, -.24), 0)]
@@ -238,10 +241,71 @@ class Cat:
                 def field(f): w = B.smooth((XX - CX + 12) / 30); return 2.5 * bow * w, .17 * bow * w * (BASE - YY)
                 kw['extra'] = field
             f = rig(name, src=src, blobs=blobs, **kw)
-            if role == 'groom': arm(f.px, (mx - 8, my + 14), (mx - 3, my + 3 - 2.2 * lick), c['legs'][0], c['legs'][1], elbow=-1.5)
+            if role in ('groom', 'eating'):                              # the outline stays closed around body and tail in every frame
+                on = f.px[..., 3] > 0; rim = on & ~nd.binary_erosion(on) & (f.px[..., :3].astype(int).sum(-1) > 200)
+                f.px[rim & ((YY >= f.neck[1]) if role == 'groom' else (XX >= CX + 6))] = INK
             if role == 'eating': m = bowl[..., 3] > 0; x0, y0 = self.bowl; f.px[y0:y0 + bh, x0:x0 + bw][m] = bowl[m]
             return f
-        a = life.Cat(draw, ear, tail, paw); a.facing = {}; return a
+        a = life.Cat(draw, ear, tail, paw); a.facing = dict(eating=dict(facing='left')); return a
+
+    # ------------------------------------------------------------ washing and eating: MEO's body language
+    # In the 'blink' pose: the mouth, and where the jaw meets the neck on the left and right.
+    JAW = {'persian': ((34, 26), (10, 30), (47, 29)), 'maine-coon': ((33, 31), (11, 33), (50, 33)), 'british': ((34, 26), (13, 31), (47, 31)),
+           'siamese': ((34, 32), (15, 33), (41, 33)), 'orange': ((34, 28), (13, 32), (45, 31))}
+    # MEO's coat -> this coat: stripes, three tones of fur, shade and light of the white parts
+    COAT = {'persian': ((226, 206, 198), (238, 220, 211), (246, 232, 222), (252, 242, 234), (236, 218, 208), (255, 249, 242)),
+            'maine-coon': ((92, 72, 66), (132, 104, 92), (156, 124, 108), (178, 144, 126), (232, 206, 190), (255, 248, 240)),
+            'british': ((146, 134, 148), (164, 152, 163), (176, 165, 174), (186, 176, 184), (182, 171, 180), (200, 190, 198)),
+            'siamese': ((240, 214, 192), (247, 226, 206), (252, 234, 216), (254, 240, 226), (244, 220, 200), (254, 241, 228)),
+            'orange': ((216, 132, 74), (240, 162, 92), (252, 180, 106), (255, 196, 128), (244, 218, 194), (255, 245, 230))}
+
+    def recolour(self, art, dark=None):
+        """Paints MEO's artwork with this coat, using colours the breed already has. dark: mask of the points (paws, tail) of a siamese."""
+        own = B.KEY['blink']; own = np.unique(own[own[..., 3] > 0][:, :3].astype(int), axis=0)
+        near = lambda c: np.array([*own[((own - np.array(c)) ** 2).sum(1).argmin()], 255], 'uint8')
+        stripe, low, mid, high, shade, light = map(near, self.COAT[self.id]); lum = art[..., :3].astype(int).mean(-1); on = art[..., 3] > 0
+        out = art.copy()
+        for lo, hi, c in ((24, 88, stripe), (88, 112, low), (112, 136, mid), (136, 176, high), (176, 222, shade), (222, 256, light)): out[on & (lum >= lo) & (lum < hi)] = c
+        if dark is not None:
+            m = on & dark & (lum >= 24); out[m] = self.c['legs'][1]; out[m & (lum < 88)] = self.c['legs'][3]; out[m & (lum > 176) & (lum < 222)] = darker(self.c['legs'][1], .85)
+        return out
+
+    def turned_head(self, chin):
+        """This cat's own head, eyes closed, looking the way MEO looks in these poses. Returns pixels, mouth and top of the head."""
+        k = B.KEY['blink']; (mx, my), (lx, ly), (rx, ry) = self.JAW[self.id]; h, w = k.shape[:2]; y, x = np.mgrid[0:h, 0:w]
+        u = np.clip((x - lx) / (rx - lx), 0, 1); jaw = ly + (ry - ly) * u + 3.4 * np.sqrt(np.clip(1 - (2 * u - 1) ** 2, 0, 1))
+        m = (y <= jaw) & (k[..., 3] > 0) & ((x >= lx - 1) & (x <= rx + 1) | (y < min(ly, ry) - 1)); lab, _ = nd.label(m, np.ones((3, 3))); m = lab == lab[my - 4, mx]
+        p = np.where(m[..., None], k, 0).astype('uint8'); edge = m & ~np.roll(m, -1, 0) & (y > ly - 3)
+        if chin: p[edge] = INK
+        else: p[edge & ((u < .16) | (u > .84))] = INK
+        hx, hy = B.META['blink'][1]; return p[:, ::-1], (w - 1 - mx, my), (w - 1 - hx, hy)
+
+    def like_meo(self, name, art, centre, mouth, dark, over, chin, drop=lambda h, w: np.zeros((h, w), bool)):
+        """MEO's pose with this cat's coat and head. mouth: where the mouth belongs; over: parts that lie in front of the head; drop: MEO's own head."""
+        TOP = 8; art = np.pad(art, ((TOP, 0), (3, 3), (0, 0))); h, w = art.shape[:2]; y, x = np.mgrid[0:h, 0:w]; y = y - TOP; x = x - 3
+        body = self.recolour(art, dark(x, y) if self.id == 'siamese' else None); body[drop(x, y)] = 0
+        bare = nd.binary_dilation(np.pad(body[..., 3] == 0, 1, constant_values=True))[1:-1, 1:-1] & (body[..., 3] > 0) & (y > 30); body[bare] = INK
+        thin = nd.convolve((body[..., 3] > 0).astype(int), np.ones((3, 3), int), mode='constant') < 4; body[thin] = 0     # specks
+        head, (mx, my), (tx, ty) = self.turned_head(chin); out = body.copy(); dx, dy = mouth[0] - mx, mouth[1] - my
+        for j, i in zip(*np.nonzero(head[..., 3])):
+            Y, X = j + dy + TOP, i + dx + 3
+            if 0 <= Y < h and 0 <= X < w: out[Y, X] = head[j, i]
+        front = over(x, y) & (art[..., 3] > 0); out[front] = body[front]
+        top = np.nonzero(out[..., 3].any(1))[0][0]; out = out[top:]
+        B.KEY[name] = out; B.META[name] = (centre + 3, (tx + dx + 3, ty + dy + TOP - top), (centre + 3, 34 + TOP - top), 0); return TOP - top
+
+    def make_meo_poses(self):
+        art = lambda n: np.array(Image.open(os.path.join(B.HERE, 'keyposes', n + '.png')).convert('RGBA'))
+        # washing: the raised paw is a closed shape in MEO's drawing
+        g = art('groom'); lab, _ = nd.label((g[..., 3] > 0) & (g[..., :3].astype(int).sum(-1) >= 150)); paw = lab == lab[40, 12]; ring = nd.binary_dilation(paw, np.ones((3, 3)), iterations=2)
+        at = lambda m, x, y: m[np.clip(y, 0, m.shape[0] - 1), np.clip(x, 0, m.shape[1] - 1)]
+        feet = lambda x, y: at(paw, x, y) & (y < 45 + (x * 5) % 2) | (y >= 50 + (x * 7) % 3 // 2) & ((x < 15) | (x > 15) & (x < 30) | (x > 31) & (x < 37) & (y > 51))
+        up = self.like_meo('groom', g, 22, (17, 32), feet, lambda x, y: at(ring, x, y) & (y >= 34) & (x < 22), False, drop=lambda x, y: (y < 34) | (y < 36) & (x > 33) & (x > 40 - (y - 33)))
+        k = B.KEY['groom']; k[33 + up, 17 + 3:21 + 3] = rgb(198, 98, 100); k[34 + up, 18 + 3:20 + 3] = PINK; self.wash_up = up
+        e = art('eating'); e[:, :32][31:] = 0                                              # the bowl is drawn last, in front of the head
+        points = lambda x, y: (x >= 57) | (x < 54) & (y >= 39 + (x * 7) % 3 // 2 + (x > 44))
+        self.eat_up = self.like_meo('eating', e, 33, (16, 32), points, lambda x, y: np.zeros(x.shape, bool), True, drop=lambda x, y: (x < 36) & (y < 31))
+        self.bowl = (pose('eating').o[0] + 3, pose('eating').o[1] + 31 + self.eat_up)
 
     def grab(self):
         f = pose('jump'); return f.neck[0] - 12, f.head[1] + 13 - 9
