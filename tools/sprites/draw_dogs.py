@@ -218,7 +218,9 @@ def tufts(p, dog, where, length):
                 if 0 <= X + dx < w and 0 <= Y < h and (not on[Y, X + dx] or i == 0): q[Y, X + dx] = c
     new = q[..., 3] > 0; edge = nd.binary_dilation(new) & ~new; q[edge] = INK
     pit = ~(q[..., 3] > 0) & (nd.convolve((q[..., 3] > 0).astype(int), np.ones((3, 3), int), mode='constant') >= 7); q[pit] = INK
-    old = on & ~inner & (p[..., :3].astype(int).sum(-1) < 60) & nd.binary_erosion(np.pad(q[..., 3] > 0, 1), iterations=2)[1:-1, 1:-1]; q[old] = base
+    full = np.pad(q[..., 3] > 0, 1, constant_values=False); air = nd.binary_dilation(~full, np.ones((3, 3)))[1:-1, 1:-1]            # ink only where the coat meets the air
+    dark = lambda a: (a[..., 3] > 0) & (a[..., :3].astype(int).sum(-1) < 90)
+    q[dark(q) & ~air & nd.binary_dilation(~on, iterations=3)] = base
     return q
 
 
@@ -247,7 +249,10 @@ def body(dog, name):
     if name == 'sleep': gone = np.zeros((h, w), bool)
     else:
         jaw = cy + 13.0 * s * np.sqrt(np.clip(1 - ((x - cx) / (24 * s)) ** 2, 0, 1)); gone = (np.abs(x - cx) < 23 * s) & (y < jaw) & ~ball
-        if name == 'walk': gone &= (x > 33) | (y < 20)
+        if name == 'walk':
+            gone &= (x > 33) | (y < 20); gone |= (x > 50) & (y < 38)                    # nothing of the cat's chin stays behind
+            art[(art[..., 2] > 195) & (x < 38)] = (252, 178, 104, 255)                    # no pale patch on the belly
+            if dog == 'golden': art[(art[..., 2] > 195) & (y < 48)] = (255, 196, 128, 255)
         if name == 'jump': gone &= ~((x < 24) & (y > 26 + (24 - x) * .3))
     art[gone] = 0
     if name == 'play': art[(x < 11) & (y < 23)] = 0; art[(x > 8) & (x < 19) & (y < 19)] = 0

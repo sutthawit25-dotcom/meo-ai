@@ -19,7 +19,7 @@ def capsule(XX, YY, a, b, ra, rb):
 
 class Leg:
     """hip and foot in frame pixels. bend: how far the joints fold; pitch: 0 = flat paw, 1 = toes trailing; hind: joint order."""
-    def __init__(self, hip, foot, bend=0.0, pitch=0.0, hind=False): self.hip, self.foot, self.bend, self.pitch, self.hind = hip, foot, bend, pitch, hind
+    def __init__(self, hip, foot, bend=0.0, pitch=0.0, hind=False, reaching=False): self.hip, self.foot, self.bend, self.pitch, self.hind, self.reaching = hip, foot, bend, pitch, hind, reaching
 
 
 def shape(XX, YY, leg, size, facing=1):
@@ -48,9 +48,12 @@ def paint(px, m, leg, thigh, sock, XX, YY, sock_len, facing=1):
     hip, foot = leg.hip, leg.foot
     mid = ((np.array(thigh, int) + np.array(sock, int)) // 2).astype('uint8')
     line = foot[1] - sock_len + ((XX.astype(int) * 7) % 3 == 0) * 1.0
-    px[m & (YY < line - 1)] = thigh
-    px[m & (YY >= line - 1) & (YY < line)] = mid
-    px[m & (YY >= line)] = sock
+    above, below = line - 1 - YY, YY - line
+    if leg.reaching:                                                    # held out sideways: the sock ends at a distance from the paw, not at a height
+        d = np.hypot(XX - foot[0], YY - foot[1]) - sock_len - 1.5; above, below = d - 1, -d
+    px[m & (above > 0)] = thigh
+    px[m & (above <= 0) & (below < 0)] = mid
+    px[m & (below >= 0)] = sock
     inner = nd.binary_erosion(m)
     rim = inner & ~nd.binary_erosion(inner) & (XX < foot[0] - 1 + (hip[0] - foot[0]) * np.clip((foot[1] - YY) / max(1, foot[1] - hip[1]), 0, 1)) & (YY > hip[1] + 4)
     px[rim] = (px[rim] * np.array([.88, .85, .84, 1])).astype('uint8')
@@ -61,15 +64,25 @@ def paint(px, m, leg, thigh, sock, XX, YY, sock_len, facing=1):
             if 0 <= yy < px.shape[0] and inner[yy, x]: px[yy, x] = darker(sock, .72)
 
 
+def freckles(px, m, leg, colour, XX, YY):
+    """Spots that belong to the leg and move with it."""
+    (hx, hy), (fx, fy) = leg.hip, leg.foot; k = 1 if leg.hind else -1
+    for u, off, r in ((.42, 1.6 * k, 1.5), (.68, -1.2 * k, 1.2)):
+        px[m & (np.hypot(XX - hx - (fx - hx) * u - off, YY - hy - (fy - hy) * u) <= r)] = colour
+
+
 def compose(body, near, far, colours, sock_len, zone, facing=1, size=(7.2, 3.9)):
     """body: torso without legs and without belly outline.  near/far: [Leg] with the foreleg first.
+    colours: thigh, sock, far thigh, far sock, then optionally the forelegs (near, far) and the colour of spots.
     zone: row from which the silhouette may be redrawn (everything above keeps its original pixels)."""
     H, W = body.shape[:2]; YY, XX = np.mgrid[0:H, 0:W].astype(float)
     thigh, sock, fthigh, fsock = colours[:4]; front = colours[4] if len(colours) > 4 and facing else thigh   # some coats have pale forelegs
+    farfront = colours[5] if len(colours) > 5 and facing else fthigh; dots = colours[6] if len(colours) > 6 and facing else None
     out = np.zeros_like(body)
     for leg in far:
         m = shape(XX, YY, leg, (size[0] - 1.6, size[1] - .2), facing)
-        paint(out, m, leg, fthigh, fsock, XX, YY, sock_len, facing)
+        paint(out, m, leg, fthigh if leg.hind else farfront, fsock, XX, YY, sock_len, facing)
+        if dots is not None: freckles(out, m, leg, darker(dots, .9), XX, YY)
         out[m & ~nd.binary_erosion(m)] = INK
     torso = body[..., 3] > 0; legs = [shape(XX, YY, l, size, facing) for l in near]
     union = torso.copy()
@@ -91,7 +104,9 @@ def compose(body, near, far, colours, sock_len, zone, facing=1, size=(7.2, 3.9))
         paint(layer, m & (fill | (YY > leg.foot[1] - sock_len - 1)), leg, top, sock, XX, YY, sock_len, facing)
     if facing:                                                          # soft crease in front of the shoulder
         m = legs[0]; edge = m & ~np.roll(m, -1, 1) & inside & (YY >= zone + 1)
-        layer[edge] = darker(front, .74)
+        layer[edge & (YY >= zone + 5)] = darker(front, .90)             # barely there: a dark line down the chest looks like a scratch
+    if dots is not None:
+        for m, leg in zip(legs, near): freckles(layer, m & (YY >= zone), leg, dots, XX, YY)
     if facing:                                                          # crossing legs stay two legs
         cross = legs[0] & ~nd.binary_erosion(legs[0]) & nd.binary_dilation(legs[1]) & (YY >= zone + 7)
         layer[cross] = INK

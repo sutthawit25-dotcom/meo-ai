@@ -131,12 +131,6 @@ def add_life(add, cat):
         bite = beats(t, (.02, .17, .32), .05, .09); chew = lerp_keys(t, [(0, 0), (.48, 0), (.56, 1), (.88, 1), (.98, 0), (1, 0)])
         return P('eating', dip=1.0 - .9 * chew + .45 * bite, jaw=chew * sin(6 * t), breath=.6 * breath(t), tip=8 * sin(t), wag=2 * sin(t), ears=[(1, 1.5 * flick(t, .64), 1.0 * flick(t, .64))])
     add('eating', loop(48, eat), 18, **cat.facing.get('eating', {}))
-    # lying in wait, then quick strikes. Never the same gap twice.
-    def play(t):
-        second = t >= .5; u = (t % .5) * 2; hits = (.18, .30, .62) if not second else (.24, .56, .68); k = beats(u, hits, .035, .10); wind = beats(u, tuple(h - .09 for h in hits[::2]), .06, .04)
-        return P('play', half=second, squash=.02 * wind, sway=1.2 * k - .8 * wind, nod=.8 * k, turn=1.0 * snap(u, [(0, 0), (.10, 1), (.80, 0)], .08), wag=7 * sin(u), tip=20 * sin(2 * u, -.1), toy=2.8 * k + 1.2 * ring(u, hits[-1] + .04, 3.0, 9), breath=.5 * breath(u))
-    add('play', loop(60, play), 18)
-
     # ------------------------------------------------ carried by the scruff: goes limp, legs hang
     add('dragged', loop(40, lambda t: P('dragged', hang=t)), 18, **cat.facing.get('dragged', {}))
 

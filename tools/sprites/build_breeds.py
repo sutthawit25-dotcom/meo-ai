@@ -34,7 +34,7 @@ BREEDS = {
         meta=dict(idle=(30, (33, 8), (33, 37)), blink=(28, (29, 8), (28, 33)), sit=(22, (22, 6), (23, 35)), walk=(30, (45, 8), (43, 35)), run=(27, (38, 9), (36, 31)),
                   sleep=(27, (20, 8), (20, 28)), jump=(26, (38, 6), (34, 28)), play=(25, (36, 6), (34, 25)), happy=(23, (21, 5), (22, 33)), sad=(23, (26, 5), (26, 31))),
         eyes=dict(idle=((27, 21, 7, 7), (41, 21, 6, 7)), sit=((13, 19, 8, 6), (27, 19, 7, 6)), walk=((47, 20, 6, 6),)), mouth=(38, 31), sitmouth=(24, 29),
-        legs=(rgb(152, 122, 106), rgb(255, 246, 236), rgb(112, 86, 78), rgb(206, 180, 164)), walk=(47, 11, 43, 43, (49, 41)), fur=(15, 30, 31, 45),
+        legs=(rgb(152, 122, 106), rgb(255, 246, 236), rgb(112, 86, 78), rgb(206, 180, 164)), fore=(rgb(255, 246, 236), rgb(206, 180, 164)), walk=(47, 11, 43, 43, (49, 41)), fur=(15, 30, 31, 45),
         walktail=((-3, 8, 14, 41, (11, 39)), ((14, 8, 18, 27), (-3, 41, 11, 44))), tailblob=(6, 45, 13), happytail=(42, 48, 9), reach=7),
     'british': dict(name='บริติชชอร์ตแฮร์', order=3,
         meta=dict(idle=(27, (32, 4), (31, 33)), blink=(28, (28, 6), (28, 32)), sit=(19, (19, 3), (19, 31)), walk=(29, (40, 4), (38, 31)), run=(26, (38, 5), (34, 28)),
@@ -52,7 +52,7 @@ BREEDS = {
         meta=dict(idle=(30, (34, 7), (34, 35)), blink=(27, (28, 7), (28, 34)), sit=(23, (24, 7), (24, 34)), walk=(33, (48, 6), (45, 35)), run=(26, (40, 7), (36, 28)),
                   sleep=(27, (20, 8), (20, 26)), jump=(26, (36, 7), (34, 30)), play=(24, (32, 7), (30, 28)), happy=(22, (21, 7), (21, 38)), sad=(21, (24, 7), (22, 32))),
         eyes=dict(idle=((28, 19, 6, 7), (42, 18, 5, 7)), sit=((20, 19, 6, 7), (34, 17, 5, 7)), walk=((48, 19, 6, 7), (60, 19, 3, 6))), mouth=(38, 30), sitmouth=(30, 29),
-        legs=(rgb(252, 178, 104), rgb(255, 242, 226), rgb(210, 126, 70), rgb(232, 196, 172)), walk=(47, 11, 46, 43, (49, 40)), fur=(14, 26, 28, 38), stamp=True,
+        legs=(rgb(252, 178, 104), rgb(255, 242, 226), rgb(210, 126, 70), rgb(232, 196, 172)), fore=(rgb(255, 242, 226), rgb(232, 196, 172)), walk=(47, 11, 46, 43, (49, 40)), fur=(14, 26, 28, 38), stamp=True,
         walktail=((-3, 17, 10, 33, (10, 34)), ((10, 17, 13, 27),)), tailblob=(6, 44, 11), happytail=(5, 50, 9), reach=7),
 }
 
@@ -101,10 +101,13 @@ def with_lids(p, eyes, closed):
     return p
 
 
-def c_(cat): return cat.c['legs']
+def c_(cat):
+    """Leg colours. A pale chest runs on into the forelegs instead of stopping at a band of fur."""
+    c = cat.c; fore = c.get('fore'); return c['legs'] if fore is None else (*c['legs'], *fore)
 
 
 class Cat:
+    toy = None      # a ball of yarn
     def __init__(self, cid):
         self.id, self.c = cid, BREEDS[cid]
         d = os.path.join(B.HERE, 'keyposes', cid)
@@ -131,7 +134,7 @@ class Cat:
         yc, hind, front, hy, (cx, cy) = self.c['walk']; ox, oy = pose('walk').o; p = self.face('walk', lids)
         p[oy + cy:, ox + cx:] = 0; p[(YY > oy + hy - 9) & (XX < ox + hind - 7 + (YY - oy - hy + 9) * .7)] = 0; B.arch(p, oy + yc, ox + hind, ox + front)
         nx, ny = self.c['meta']['walk'][2]; pale = self.c.get('chest', c_(self)[1]); z = hy - 2
-        p = chest(p, (ox + front + 1, oy + (ny + hy) / 2 + 2), self.c.get('breast', (9, 9.5)), pale, oy + ny - 2, clean=self.c.get('clean', .84 if 'chest' in self.c else 0))
+        p = chest(p, (ox + front + self.c.get('bulge', 1), oy + (ny + hy) / 2 + 2), self.c.get('breast', (9, 9.5)), pale, oy + ny - 2, clean=self.c.get('clean', .84 if 'chest' in self.c else 0))
         return p, [(ox + front - 1, oy + z), (ox + hind + 3, oy + z), (ox + front + 1, oy + z + 1), (ox + hind + 8, oy + z + 1)], oy + hy - 4
 
     def walk(self, lids=None):
@@ -171,7 +174,7 @@ class Cat:
         add('run', self.run(), 42, stride=84)
 
         bowl = np.array(Image.open(os.path.join(B.HERE, 'keyposes', 'eating.png')).convert('RGBA'))[31:, :32]; bowl[:5][(bowl[:5, :, 0].astype(int) - bowl[:5, :, 1]) > 70] = rgb(132, 84, 56); bowl[:4][bowl[:4, :, :3].astype(int).sum(-1) > 560] = 0
-        kit = Kit('walk', self.side, self.face, c_(self), self.c.get('sock', 5), self.c.get('size', (7.2, 3.9)), self.c['reach'] + 1, (6, 13), bowl)
+        kit = Kit('walk', self.side, self.face, c_(self), self.c.get('sock', 5), self.c.get('size', (7.2, 3.9)), self.c['reach'] + 1, (6, 13), bowl, self.toy)
         add_moves(add, kit)
         for n, m in life.add_life(add, self.actor(bowl, kit)).items(): A[n].update(m)
         return A
@@ -189,7 +192,7 @@ class Cat:
                 near = [tuple(k[j, i]) for j in range(max(0, y - 5), min(k.shape[0], y + 6)) for i in range(max(0, x - 5), min(k.shape[1], x + 6)) if k[j, i, 3] and not tear[j, i] and k[j, i, :3].astype(int).sum() > 480 and k[j, i, 0] > k[j, i, 2]]
                 if near: k[y, x] = max(set(near), key=near.count)
         bh, bw = bowl.shape[:2]; bl = pose('blink'); mx, my = bl.neck[0], bl.neck[1]
-        ph, pw = B.KEY['play'].shape[:2]; jh, jw = B.KEY['jump'].shape[:2]
+        jh, jw = B.KEY['jump'].shape[:2]
         def ear(role, side, back, down):
             if role == 'sleep': side = -1
             hx, hy = B.META[art.get(role, role)][1]; return [(hx + side * 12, hy + 1, 7, side * back, down)]
@@ -201,14 +204,13 @@ class Cat:
             if name == 'idle' and 'idletail' in c: return dict(tail=wag, tip=tip), []
             return {}, [(*c['tailblob'], a, -.4 * abs(a))] if name in ('idle', 'blink') and c['tailblob'] else []
         def paw(role, dx, dy): return [(28, 38, 8, dx, dy)] if role == 'sleep' else [(15, 41 + self.wash_up, 9, dx, dy)]
-        def draw(role, lid, mouth, blobs=(), sleep=0.0, lick=0.0, dip=0.0, jaw=0.0, half=False, toy=0.0, hang=None, rise=0.0, bow=None, **kw):
+        def draw(role, lid, mouth, blobs=(), sleep=0.0, lick=0.0, dip=0.0, jaw=0.0, hang=None, rise=0.0, bow=None, **kw):
             if role == 'crouch': return standing(kit, tail=.6 * wag_[0], curl=.6 * wag_[1], low=kw['low'], back=kw['back'], nod=kw['nod'])
             name = art.get(role, role); src = None; blobs = list(blobs)
             if role == 'angry': src = cross
             elif name in ('idle', 'sit') and (lid or mouth not in (None,)): src = self.face(name, lid if lid in ('half', 'closed') else None, mouth)
             if role == 'sleep': blobs += [(26, 4, 27, .5 * sleep, -2.4 * sleep)]
             if role == 'eating': blobs += [(23, 12 + self.eat_up, 21, .5 * jaw, 2.0 * dip - .8), (23, 26 + self.eat_up, 7, 0, .7 * jaw)]
-            if role == 'play': kw['sway'] = kw.get('sway', 0) * (-1 if half else 1); blobs += [(pw - 8, ph - 8, 12, toy, 0), (8, ph - 22, 10, -.10 * kw.pop('wag', 0), 0)]
             if hang is not None:
                 q = hang; kw = dict(lift=9, lean=.026 * sin(q)); blobs += [(12, jh - 6, 10, -1.1 * sin(q, -.12), .6 * up01(q)), (jw - 8, jh - 18, 9, -.9 * sin(q, -.18), .6 * up01(q, .1)), (5, 18, 9, -1.0 * sin(q, -.24), 0)]
             if role == 'air': kw['lift'] = 13 * rise

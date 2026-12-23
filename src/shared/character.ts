@@ -14,7 +14,7 @@ const frameAnchors = z.object({
 const animation = z
   .object({
     sheet: file,
-    frames: z.number().int().min(1).max(64),
+    frames: z.number().int().min(1).max(84),
     fps: z.number().positive().max(60),
     loop: z.boolean(),
     /** Ground covered by one full cycle, in sprite pixels. Drives movement speed so feet do not slide. */
@@ -106,7 +106,7 @@ export const accessorySchema = z.object({
 export type Accessory = z.infer<typeof accessorySchema>;
 export type AccessoryView = 'side' | 'back';
 
-const SIDE = ['walk_left', 'walk_right', 'run', 'stand', 'jump', 'stretch'];
+const SIDE = ['walk_left', 'walk_right', 'run', 'stand', 'jump', 'stretch', 'play'];
 const inFamily = (animation: string, names: readonly string[]): boolean => names.some((n) => animation === n || animation.startsWith(`${n}_`));
 /** Which side of the head an animation shows; undefined is the front. Eyelid sheets such as walk_right_half count too. */
 export const viewOf = (animation: string): AccessoryView | undefined => (inFamily(animation, SIDE) ? 'side' : inFamily(animation, ['walk_up']) ? 'back' : undefined);

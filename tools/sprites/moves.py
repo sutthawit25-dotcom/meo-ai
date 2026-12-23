@@ -63,7 +63,8 @@ def chest(p, centre, radii, colour, below, clean=0.0):
 
 class Kit:
     """side: name of the side key pose; make_side(lids) -> (torso, hips, zone); face(pose, lids, mouth) -> pixels."""
-    def __init__(self, side, make_side, face, colours, sock, size, reach, tail, bowl):
+    def __init__(self, side, make_side, face, colours, sock, size, reach, tail, bowl, toy=None):
+        import playing; self.toy = toy or playing.YARN
         self.side_name, self.make_side, self.face, self.colours, self.sock, self.size, self.reach, self.tail, self.bowl = side, make_side, face, colours, sock, size, reach, tail, bowl
 
 
@@ -117,6 +118,10 @@ def add_moves(add_, k):
         if t < .55: o = ease(t / .55); return rig('idle', src=F('idle', 'half' if o < .5 else 'closed', 'half' if o > .3 else None), bob=-2.6 * o, tilt=-.05 * o)
         u = (t - .55) / .45; j = float(np.exp(-u * 4.5)); return rig('idle', src=F('idle', 'closed' if u < .8 else None), bob=6 * j, squash=.09 * j, tilt=.07 * j, sway=1.8 * j)
     add('sneeze', [sneeze(i / 25) for i in range(26)], 20, loop=False)
+
+    # ---- playing with a ball
+    import playing
+    add('play', playing.frames(k, k.toy), playing.FPS)
 
     # ---- drinking
     water = k.bowl.copy(); wet = (water[..., 3] > 0) & (np.arange(water.shape[0])[:, None] < 5) & (water[..., :3].astype(int).sum(-1) > 90); water[wet] = rgb(150, 206, 240)

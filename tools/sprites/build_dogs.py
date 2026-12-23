@@ -8,6 +8,7 @@ from scipy import ndimage as nd
 import build as B
 import build_breeds as C
 import draw_dogs as D
+import playing
 from build import INK
 from moves import fitted
 
@@ -27,13 +28,17 @@ def config(dog):
     yc, hind, front, hy, cut = o['walk']; (sx, sy) = info['walk']['shift']; tail_ = dict(TAILS); b0, more0 = TAILS['walk']; tail_['walk'] = (b0, ((13, -20, 21, 27),)) if dog == 'pomeranian' else TAILS['walk']; tail_ = {n: v for n, v in tail_.items() if dog != 'pomeranian' or n not in ('sit', 'blink')}; tail = {n: ((*box(n, b), by(n, b[4])), tuple(box(n, e) for e in more)) for n, (b, more) in tail_.items()}
     far = lambda c: tuple(int(v * .86) for v in c); white_legs = dog == 'dalmatian'
     legs = (rgb(base), rgb(light if not white_legs else base), rgb(far(base) if not white_legs else low), rgb(shade if not white_legs else low))
+    pale = {'golden': (hi, low), 'dalmatian': (base, low)}.get(dog, (light, shade)); fore = (rgb(pale[0]), rgb(pale[1])) + ((rgb(d['spots']),) if 'spots' in d else ())
+    if dog == 'golden': legs = (rgb(base), rgb(D.mix(hi, light, .5)), rgb(low), rgb(D.mix(low, hi, .45)))
     return dict(name=d['name'], order=d['order'], clean=o['clean'], meta=meta, eyes={n: tuple(map(tuple, info[n]['eyes'])) for n in ('idle', 'sit', 'walk')},
-                mouth=tuple(info['idle']['mouth']), sitmouth=tuple(info['sit']['mouth']), legs=legs, chest=rgb(light), walk=(yc + sy, hind + sx, front + sx, hy + sy, by('walk', cut)),
+                mouth=tuple(info['idle']['mouth']), sitmouth=tuple(info['sit']['mouth']), legs=legs, fore=fore, chest=fore[0], bulge=2.4, breast=(9.6, 10.5), walk=(yc + sy, hind + sx, front + sx, hy + sy, by('walk', cut)),
                 fur=box('walk', o['fur']), walktail=tail['walk'], idletail=tail['idle'][0], tailblob=(*by('blink', (0, 46)), 11), sittail=by('sit', (-2, 46)), happytail=(*by('happy', (4, 50)), 9),
                 reach=6 if dog == 'corgi' else 7, size=(7.2, 4.1) if dog != 'dalmatian' else (6.8, 3.6), sock=4 if dog == 'corgi' else 5, gallop=8 if dog == 'corgi' else 11, tails=tail)
 
 
 class Dog(C.Cat):
+    toy = playing.TENNIS
+
     def __init__(self, dog):
         C.BREEDS[dog] = config(dog); super().__init__(dog)
         for n, (box, extra) in self.c['tails'].items(): B.TAILS[n] = box; B.TAIL_EXTRA[n] = extra
@@ -91,3 +96,6 @@ class Dog(C.Cat):
 if __name__ == '__main__':
     for dog in sys.argv[1:] or D.DOGS:
         d = Dog(dog); A = d.build(); B.save(A, dog, d.c['name'], d.c['order'], d.grab(), d.bowl, species='dog')
+        out = os.path.join(B.HERE, '..', '..', 'assets', 'characters', dog); px = np.zeros((19, 19, 4), 'uint8'); playing.ball(px, 9, 9, .5, d.toy, r=8.6)      # menu picture
+        D.Image.fromarray(px).save(os.path.join(out, 'fx', 'yarn.png')); m = json.load(open(os.path.join(out, 'manifest.json'))); m['fx']['yarn'].update(width=19, height=19)
+        json.dump(m, open(os.path.join(out, 'manifest.json'), 'w'), ensure_ascii=False, indent=1)

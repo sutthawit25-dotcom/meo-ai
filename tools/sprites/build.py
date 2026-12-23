@@ -449,16 +449,13 @@ def meo_actor(kit):
         return dict(tail=wag, tip=tip), []
     def paw(role, dx, dy):
         x, y, r = dict(sleep=(40, 40, 8), groom=(12, 41, 9))[role]; return [(x, y, r, dx, dy)]
-    def draw(role, lid, mouth, blobs=(), sleep=0.0, lick=0.0, dip=0.0, jaw=0.0, half=False, toy=0.0, hang=None, rise=0.0, bow=None, **kw):
+    def draw(role, lid, mouth, blobs=(), sleep=0.0, lick=0.0, dip=0.0, jaw=0.0, hang=None, rise=0.0, bow=None, **kw):
         if role == 'crouch': return moves.standing(kit, tail=kw.get('tail', 0), curl=kw.get('tip', 0), low=kw['low'], back=kw['back'], nod=kw['nod'])
         name = art.get(role, role); src = None; blobs = list(blobs)
         if role == 'talking': src = mouths[mouth or 'closed']
         elif lid in ('half', 'closed') and name in ('idle', 'sit', 'listening'): src = lids(name, lid == 'closed')
         if role == 'sleep': blobs += [(20, 4, 26, .6 * sleep, -2.4 * sleep)]
         if role == 'eating': blobs += [(20, 12, 21, .5 * jaw, 2.0 * dip - .8), (20, 26, 7, 0, .7 * jaw)]
-        if role == 'play':
-            name = 'play2' if half else 'play1'
-            blobs += [(47, 45, 11, toy, 0), (38, 40, 9, .8 * toy, -.3 * toy)] if half else [(26, 45, 11, toy, 0), (38, 37, 8, .8 * toy, -.4 * toy)]
         if hang is not None:
             q = hang; kw = dict(lift=9, lean=.028 * sin(q)); blobs += [(6, 38, 8, -1.0 * sin(q, -.1), .5 * up01(q)), (16, 40, 8, -.8 * sin(q, -.16), .5 * up01(q, .1)), (46, 24, 8, 1.0 * sin(q, -.2), .6 * up01(q, .2))]
         if role == 'air': kw['lift'] = 19 * rise

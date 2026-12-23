@@ -82,7 +82,7 @@ export class PetTray {
       { label: `เล่นกับ${pet}`, enabled: can, submenu: [
         { label: 'ลูบหัว', click: () => this.controller.act('pet') },
         { label: 'ให้อาหาร', submenu: FOOD_IDS.map((id) => ({ label: id === favouriteOf(s.character) ? `${FOODS[id].name} ♥` : FOODS[id].name, click: () => this.controller.feed(id) })) },
-        { label: 'เล่นไหมพรม', click: () => this.controller.act('play') },
+        { label: pet === 'หมา' ? 'เล่นลูกบอล' : 'เล่นไหมพรม', click: () => this.controller.act('play') },
         { label: 'กระโดด', click: () => this.controller.act('jump') },
         { label: 'ให้นอน', click: () => this.controller.act('sleep') },
         { label: 'ปลุก', click: () => this.controller.act('wake') },
