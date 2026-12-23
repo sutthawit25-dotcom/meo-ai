@@ -25,6 +25,7 @@ const api: MeoPetApi = {
   wear: (choice) => ipcRenderer.send('pet:wear', choice),
   askName: () => ipcRenderer.send('pet:ask-name'),
   onCharacter: listen('pet:character'),
+  update: () => ipcRenderer.send('pet:update'),
   openMenu: () => ipcRenderer.send('pet:menu'),
   windowX: () => window.screenX,
   log: (message) => ipcRenderer.send('pet:log', message),

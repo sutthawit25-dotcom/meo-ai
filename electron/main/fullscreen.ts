@@ -3,7 +3,8 @@ import type { BrowserWindow } from 'electron';
 import { looksFullscreen, type ForegroundInfo } from '@services/desktop/fullscreen';
 
 const EVERY_MS = 1000;
-type Probe = () => ForegroundInfo | null;
+type Facts = ForegroundInfo & { petOnTop: boolean };
+type Probe = () => Facts | null;
 
 /** Reads a few facts about the window in front from Windows: its size, class and style. Never its title or contents. */
 export function createProbe(file: string, petHandle: Buffer): Probe {
@@ -12,39 +13,56 @@ export function createProbe(file: string, petHandle: Buffer): Probe {
   return () => {
     const facts = look(petHandle);
     if (!facts) return null;
-    const [l, t, r, b, sl, st, sr, sb, same, style, maximised, className] = facts as [number, number, number, number, number, number, number, number, number, number, number, string];
-    return { window: { left: l, top: t, right: r, bottom: b }, screen: { left: sl, top: st, right: sr, bottom: sb }, sameScreen: same === 1, className, style, maximised: maximised === 1 };
+    const [l, t, r, b, sl, st, sr, sb, same, style, maximised, onTop, className] = facts as [number, number, number, number, number, number, number, number, number, number, number, number, string];
+    return {
+      window: { left: l, top: t, right: r, bottom: b }, screen: { left: sl, top: st, right: sr, bottom: sb },
+      sameScreen: same === 1, className, style, maximised: maximised === 1, petOnTop: onTop === 1,
+    };
   };
 }
 
-/** Tells when a game, film or presentation fills the screen the cat is on. Windows only. */
-export class FullscreenWatcher {
+interface Events {
+  /** A game, film or presentation started or stopped filling the screen the cat is on. */
+  onFullscreen: (active: boolean) => void;
+  /** Windows took the cat out of the "always on top" group, so it is behind other windows now. */
+  onSunk: () => void;
+}
+
+/** Watches what is in front of the cat. Windows only. */
+export class DesktopWatcher {
   static readonly supported = process.platform === 'win32';
   private timer: NodeJS.Timeout | null = null;
   private probe: Probe | null = null;
+  private hiding = false;
   private active = false;
   private agree = 0;
 
-  constructor(private readonly win: BrowserWindow, private readonly module: string, private readonly onChange: (active: boolean) => void) {}
+  constructor(private readonly win: BrowserWindow, private readonly module: string, private readonly events: Events) {}
 
-  setEnabled(on: boolean): void {
-    if (!FullscreenWatcher.supported) return;
-    if (this.timer) clearInterval(this.timer);
-    this.timer = null;
-    if (!on) return this.report(false);
+  start(): void {
+    if (!DesktopWatcher.supported || this.timer) return;
     try {
-      this.probe ??= createProbe(this.module, this.win.getNativeWindowHandle());
-      this.timer ??= setInterval(this.look, EVERY_MS);
+      this.probe = createProbe(this.module, this.win.getNativeWindowHandle());
     } catch (error) {
-      console.error('[fullscreen] not available:', error);
+      console.error('[desktop] not available:', error);
     }
+    this.timer = setInterval(this.look, EVERY_MS);
+  }
+
+  /** Whether full screen programs matter at all. */
+  hideInFullscreen(on: boolean): void {
+    this.hiding = on;
+    if (!on) this.report(false);
   }
 
   dispose(): void { if (this.timer) clearInterval(this.timer); }
 
   private readonly look = (): void => {
-    if (this.win.isDestroyed() || !this.probe) return;
-    const now = looksFullscreen(this.probe());
+    if (this.win.isDestroyed()) return;
+    const facts = this.probe?.() ?? null;
+    if (facts && !facts.petOnTop) this.events.onSunk();
+    if (!this.hiding) return;
+    const now = looksFullscreen(facts);
     // Two looks in a row must agree, so a passing splash screen does not make the cat blink.
     this.agree = now === this.active ? 0 : this.agree + 1;
     if (this.agree >= 2) this.report(now);
@@ -54,6 +72,6 @@ export class FullscreenWatcher {
     this.agree = 0;
     if (active === this.active) return;
     this.active = active;
-    this.onChange(active);
+    this.events.onFullscreen(active);
   }
 }

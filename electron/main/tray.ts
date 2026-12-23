@@ -1,7 +1,7 @@
 import { app, Menu, nativeImage, Tray, type MenuItemConstructorOptions } from 'electron';
 import { PET_SCALES, type Settings } from '@shared/settings';
 import { favouriteOf, FOOD_IDS, FOODS } from '@shared/foods';
-import { FullscreenWatcher } from './fullscreen';
+import { DesktopWatcher } from './fullscreen';
 import { canAutostart } from './autostart';
 import { Updater } from './updater';
 import type { PetController } from './petController';
@@ -12,10 +12,11 @@ type BooleanKey = { [K in keyof Settings]: Settings[K] extends boolean ? K : nev
 export class PetTray {
   private readonly tray: Tray;
 
-  constructor(icon: string, private readonly settings: SettingsStore, private readonly controller: PetController, private readonly askName: () => void, private readonly updater: Updater) {
+  constructor(icon: string, private readonly settings: SettingsStore, private readonly controller: PetController, private readonly askName: () => void, private readonly updater: Updater, private readonly rescue: () => void) {
     this.tray = new Tray(nativeImage.createFromPath(icon));
     this.tray.setToolTip('MEO AI – Your Little Desktop Cat');
-    this.tray.on('double-click', () => settings.set({ visible: !settings.get().visible }));
+    // Whoever goes looking for the cat here cannot see it: always bring it back, never hide it.
+    this.tray.on('double-click', rescue);
     settings.onChange((next, prev) => {
       const { position: _a, care: _c, ...n } = next;
       const { position: _b, care: _d, ...p } = prev;
@@ -33,10 +34,10 @@ export class PetTray {
     const { state } = updater;
     const item = (label: string, click?: () => void): MenuItemConstructorOptions[] => [{ label, enabled: click !== undefined, ...(click ? { click } : {}) }, { type: 'separator' }];
     switch (state.kind) {
-      case 'available': return item(`อัปเดตเป็นเวอร์ชัน ${state.version}`, () => void updater.download());
+      case 'available': return item(`อัปเดตเป็นเวอร์ชัน ${state.version} (กดครั้งเดียว ที่เหลือทำเอง)`, () => void updater.update());
       case 'downloading': return item(`กำลังโหลดเวอร์ชัน ${state.version}… ${state.percent}%`);
-      case 'ready': return item(`ติดตั้ง ${state.version} แล้วเปิดใหม่`, () => updater.install());
-      case 'failed': return item('อัปเดตไม่สำเร็จ ลองอีกครั้ง', () => void updater.check());
+      case 'ready': return updater.wanted ? item('กำลังติดตั้ง…') : item(`ติดตั้ง ${state.version} แล้วเปิดใหม่`, () => void updater.update());
+      case 'failed': return item('อัปเดตไม่สำเร็จ ลองอีกครั้ง', () => void updater.update());
       default: return [];
     }
   }
@@ -44,7 +45,7 @@ export class PetTray {
   private checkItem(): MenuItemConstructorOptions {
     const { kind } = this.updater.state;
     if (kind === 'checking') return { label: 'กำลังเช็กอัปเดต…', enabled: false };
-    return { label: kind === 'latest' ? `เวอร์ชัน ${app.getVersion()} ใหม่ล่าสุดแล้ว (เช็กอีกครั้ง)` : 'เช็กอัปเดตตอนนี้', click: () => void this.updater.check() };
+    return { label: kind === 'latest' ? `เวอร์ชัน ${app.getVersion()} ใหม่ล่าสุดแล้ว (เช็กอีกครั้ง)` : 'อัปเดตตอนนี้', click: () => void this.updater.update() };
   }
 
   private menu(): Menu {
@@ -63,7 +64,8 @@ export class PetTray {
       { label: 'กลับตำแหน่งเริ่มต้น', click: () => this.controller.resetPosition() },
       { type: 'separator' },
       toggle('อยู่บนสุดเสมอ', 'alwaysOnTop'),
-      ...(FullscreenWatcher.supported ? [toggle('ซ่อนเองตอนเต็มจอ', 'hideInFullscreen')] : []),
+      ...(DesktopWatcher.supported ? [toggle('ซ่อนเองตอนเต็มจอ', 'hideInFullscreen')] : []),
+      toggle('โหมดไม่ใช้การ์ดจอ (เมื่อไม่เห็นแมว)', 'softwareDrawing'),
       toggle('คลิกทะลุตัวแมว', 'clickThrough'),
       toggle('ให้แมวพูดได้', 'speech'),
       ...(canAutostart() ? [toggle('เปิดเองเมื่อเปิดคอม', 'startWithComputer')] : []),
@@ -72,6 +74,7 @@ export class PetTray {
     return Menu.buildFromTemplate([
       ...this.updateItems(),
       { label: s.visible ? 'ซ่อนแมว' : 'แสดงแมว', click: set({ visible: !s.visible }) },
+      { label: 'หาแมวไม่เจอ? เรียกกลับมา', click: this.rescue },
       { label: s.paused ? 'ให้แมวเล่นต่อ' : 'พักแมวไว้ก่อน', click: set({ paused: !s.paused }) },
       { label: 'เรียกมาหาเมาส์', enabled: can && !s.locked, click: () => this.controller.callToCursor() },
       { type: 'separator' },

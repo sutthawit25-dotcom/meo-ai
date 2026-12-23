@@ -5,3 +5,4 @@ release/
 __pycache__/
 dist-web/
 __pycache__/
+native/*.lib

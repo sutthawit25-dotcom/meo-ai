@@ -1,5 +1,5 @@
 /*
- * Node-API module for Windows: facts about the window in front (size, class, style). It never reads titles or contents.
+ * Node-API module for Windows: facts about the window in front (size, class, style), and whether the pet is still on top. It never reads titles or contents.
  * Rebuild with `npm run native`. The Node-API functions are looked up in the running program, so no import library
  * is needed and the same file works in "MEO AI.exe", electron.exe and node.exe.
  */
@@ -20,7 +20,7 @@ API(napi_set_element, napi_env, napi_value, uint32_t, napi_value);
 API(napi_create_int32, napi_env, int32_t, napi_value *);
 API(napi_create_string_latin1, napi_env, const char *, size_t, napi_value *);
 
-/* look(petHandle: Buffer) -> undefined | [window l,t,r,b, screen l,t,r,b, sameScreen, style, maximised, className] */
+/* look(petHandle: Buffer) -> undefined | [window l,t,r,b, screen l,t,r,b, sameScreen, style, maximised, petOnTop, className] */
 static napi_value look(napi_env env, napi_callback_info cb) {
   size_t argc = 1, size = 0;
   napi_value arg = 0, out = 0, v = 0;
@@ -35,7 +35,8 @@ static napi_value look(napi_env env, napi_callback_info cb) {
   HMONITOR screen = MonitorFromWindow(front, MONITOR_DEFAULTTONEAREST);
   if (!GetWindowRect(front, &r) || !GetMonitorInfoA(screen, &m)) return 0;
   const int32_t facts[] = {r.left, r.top, r.right, r.bottom, m.rcMonitor.left, m.rcMonitor.top, m.rcMonitor.right, m.rcMonitor.bottom,
-                           screen == MonitorFromWindow(pet, MONITOR_DEFAULTTONEAREST), GetWindowLongA(front, GWL_STYLE), IsZoomed(front) != 0};
+                           screen == MonitorFromWindow(pet, MONITOR_DEFAULTTONEAREST), GetWindowLongA(front, GWL_STYLE), IsZoomed(front) != 0,
+                           (GetWindowLongA(pet, GWL_EXSTYLE) & WS_EX_TOPMOST) != 0};
   const uint32_t n = sizeof facts / sizeof *facts;
   if (napi_create_array(env, &out)) return 0;
   for (uint32_t i = 0; i < n; i++)

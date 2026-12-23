@@ -1,6 +1,6 @@
 import { screen, type BrowserWindow, type Rectangle } from 'electron';
 import type { CharacterManifest } from '@shared/character';
-import { IPC, type OverlayLayout } from '@shared/ipc';
+import { IPC, type OverlayLayout, type UpdateNote } from '@shared/ipc';
 import { favouriteOf, type FoodId } from '@shared/foods';
 import type { PetView, UserAction, Vec } from '@shared/pet';
 import { PetCare } from '@services/pet/care';
@@ -30,6 +30,7 @@ export class PetController {
   private suspended = false;
   /** Out of the way while something fills the screen. */
   private aside = false;
+  private updateNote: UpdateNote | null = null;
   private cursorInside = false;
   private cursor: Vec = { x: 0, y: 0 };
   private layoutKey = '';
@@ -121,7 +122,7 @@ export class PetController {
   layout(): OverlayLayout {
     const { scale, clickThrough, hat, neck } = this.settings.get();
     const g = this.geometry();
-    return { scale, foot: g.foot, ui: g.ui, clip: g.clip, clickThrough, name: this.name(), care: this.care.view(), hat, neck };
+    return { scale, foot: g.foot, ui: g.ui, clip: g.clip, clickThrough, name: this.name(), care: this.care.view(), hat, neck, update: this.updateNote };
   }
 
   act(action: UserAction): void {
@@ -136,6 +137,11 @@ export class PetController {
     if (!this.brain.feed(food, food === favouriteOf(this.manifest.id), this.care.full, Date.now())) return;
     this.care.fed(food, Date.now());
     this.saveCare();
+    this.applyWindow();
+  }
+
+  noteUpdate(note: UpdateNote | null): void {
+    this.updateNote = note;
     this.applyWindow();
   }
 
@@ -166,6 +172,15 @@ export class PetController {
       this.act('poke');
     }
     this.applyWindow();
+  }
+
+  /** The owner cannot find the cat: forget every reason to stay away and stand on the main screen. */
+  rescue(): void {
+    this.endDrag();
+    this.suspended = this.aside = false;
+    this.settings.set({ visible: true });
+    this.resetPosition();
+    this.applyVisibility();
   }
 
   resetPosition(): void {

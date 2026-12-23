@@ -13,7 +13,10 @@ import { usePointer } from './usePointer';
 
 const MENU_MS = 8000;
 
-export function PetOverlay({ init }: { init: PetInit }) {
+interface Props { init: PetInit; plain: boolean; onLost: () => void }
+
+/** `plain`: draw without the graphics card. */
+export function PetOverlay({ init, plain, onLost }: Props) {
   const api = petApi();
   const host = useRef<HTMLDivElement>(null);
   const [stage, setStage] = useState<PetStage | null>(null);
@@ -31,13 +34,16 @@ export function PetOverlay({ init }: { init: PetInit }) {
     const offTravel = api.onTravel((d) => created?.setTravel(d));
     const onResize = (): void => created?.setLayout(latestLayout); // also fires when the display scaling changes
     window.addEventListener('resize', onResize);
-    PetStage.create(host.current!, init.bundle, init.layout, init.view, api.frame, api.windowX).then((s) => {
+    PetStage.create(host.current!, init.bundle, init.layout, init.view, api.frame, api.windowX, plain, () => { if (live) onLost(); }).then((s) => {
       if (!live) return s.destroy();
       created = s;
       s.setLayout(latestLayout);
       s.setView(latestView);
       setStage(s);
-    }).catch((error: unknown) => api.log(String(error)));
+    }).catch((error: unknown) => {
+      api.log(String(error));
+      if (live && !plain) onLost();
+    });
     return () => {
       live = false;
       offView();
@@ -46,7 +52,7 @@ export function PetOverlay({ init }: { init: PetInit }) {
       window.removeEventListener('resize', onResize);
       created?.destroy();
     };
-  }, [api, init]);
+  }, [api, init, plain, onLost]);
 
   const [panel, setPanel] = useState<'actions' | 'foods' | 'cats' | 'wardrobe'>('actions');
   const show = (next: typeof panel): void => { setPanel(next); setMenu(Date.now()); };
@@ -85,7 +91,7 @@ export function PetOverlay({ init }: { init: PetInit }) {
               ? <Wardrobe accessories={init.bundle.accessories} hat={layout.hat} neck={layout.neck} onWear={(choice) => { setMenu(Date.now()); api.wear(choice); }} />
             : panel === 'foods'
               ? <FoodPicker bundle={init.bundle} onFeed={(food) => { setMenu(0); api.feed(food); }} />
-            : <QuickActions care={layout.care} onFood={() => show('foods')} name={layout.name} onName={() => { setMenu(0); api.askName(); }} bundle={init.bundle} state={view.state} onAction={act} onPickCat={() => show('cats')} onDress={() => show('wardrobe')} onMore={() => { setMenu(0); api.openMenu(); }} />}</div>
+            : <QuickActions care={layout.care} update={layout.update} onUpdate={() => { setMenu(0); api.update(); }} onFood={() => show('foods')} name={layout.name} onName={() => { setMenu(0); api.askName(); }} bundle={init.bundle} state={view.state} onAction={act} onPickCat={() => show('cats')} onDress={() => show('wardrobe')} onMore={() => { setMenu(0); api.openMenu(); }} />}</div>
         ) : view.say ? <SpeechBubble text={view.say} /> : null}
       </div>
     </div>

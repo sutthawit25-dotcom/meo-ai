@@ -1,10 +1,11 @@
 import type { CharacterBundle } from '@shared/character';
 import { Bond, Meters } from './Meters';
 import type { CareView, PetState, UserAction } from '@shared/pet';
+import type { UpdateNote } from '@shared/ipc';
 
-interface Props { care: CareView; onFood: () => void; name: string; onName: () => void; bundle: CharacterBundle; state: PetState; onAction: (a: UserAction) => void; onPickCat: () => void; onDress: () => void; onMore: () => void }
+interface Props { care: CareView; update: UpdateNote | null; onUpdate: () => void; onFood: () => void; name: string; onName: () => void; bundle: CharacterBundle; state: PetState; onAction: (a: UserAction) => void; onPickCat: () => void; onDress: () => void; onMore: () => void }
 
-export function QuickActions({ care, onFood, name, onName, bundle, state, onAction, onPickCat, onDress, onMore }: Props) {
+export function QuickActions({ care, update, onUpdate, onFood, name, onName, bundle, state, onAction, onPickCat, onDress, onMore }: Props) {
   const asleep = state === 'SLEEPING';
   const hat = bundle.accessories.find((a) => a.def.anchor === 'head');
   const items: { action: UserAction | 'feed'; label: string; icon: string }[] = [
@@ -14,6 +15,7 @@ export function QuickActions({ care, onFood, name, onName, bundle, state, onActi
   ];
   return (
     <div data-hit className="flex flex-col items-center gap-[7px] p-1">
+      {update && <button type="button" disabled={update.busy} onClick={onUpdate} className="pixel-box pixel-box-on cursor-pointer px-3 py-0.5 text-[12px] leading-snug font-medium disabled:cursor-default">{update.label}</button>}
       <div className="flex flex-wrap justify-center gap-[9px]">
       <button type="button" title="ตั้งชื่อแมว" onClick={onName} className="pixel-box max-w-[120px] cursor-pointer truncate px-3 py-0.5 text-[12px] leading-snug font-medium">{name} ✎</button>
       <Bond bond={care.bond} bundle={bundle} />

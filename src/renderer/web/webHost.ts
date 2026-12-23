@@ -83,6 +83,7 @@ export class WebHost {
       askName: () => this.onAskName(),
       wear: (choice) => this.onWear(choice),
       openMenu: () => { document.querySelector<HTMLElement>('#call')?.focus(); },
+      update: () => undefined, // the page is always the newest version
       log: (m) => console.error('[pet]', m),
       windowX: () => this.left,
     };
@@ -189,7 +190,7 @@ export class WebHost {
   private geometry() { return windowGeometry(this.bundle.manifest, this.scale, this.brain.position, this.desk()); }
   private layout(): OverlayLayout {
     const g = this.geometry();
-    return { scale: this.scale, foot: g.foot, ui: g.ui, clip: g.clip, clickThrough: false, name: this.name(), care: this.care.view(), hat: this.outfit.head, neck: this.outfit.neck };
+    return { scale: this.scale, foot: g.foot, ui: g.ui, clip: g.clip, clickThrough: false, name: this.name(), care: this.care.view(), hat: this.outfit.head, neck: this.outfit.neck, update: null };
   }
 
   private place(): void {

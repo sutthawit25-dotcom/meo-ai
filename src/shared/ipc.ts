@@ -17,6 +17,7 @@ export const IPC = {
   attend: 'pet:attend',
   resume: 'pet:resume',
   menu: 'pet:menu',
+  update: 'pet:update',
   log: 'pet:log',
   character: 'pet:character',
   select: 'pet:select',
@@ -47,7 +48,11 @@ export interface OverlayLayout {
   care: CareView;
   hat: string | null;
   neck: string | null;
+  /** A newer version is waiting or on its way. */
+  update: UpdateNote | null;
 }
+
+export interface UpdateNote { label: string; busy: boolean }
 
 export interface PetInit { bundle: CharacterBundle; characters: CharacterInfo[]; layout: OverlayLayout; view: PetView }
 
@@ -71,6 +76,8 @@ export interface MeoPetApi {
   /** Ends the pause chosen in the menu. */
   resume(): void;
   openMenu(): void;
+  /** Downloads, installs and reopens, all by itself. */
+  update(): void;
   selectCharacter(id: string): void;
   wear(choice: Wear): void;
   /** Opens the naming window. */

@@ -5,18 +5,17 @@ import { registerPetIpc } from './ipc';
 import { PetController } from './petController';
 import { cleanName } from '@shared/settings';
 import { NameWindow } from './nameWindow';
-import { createPetWindow, loadPage } from './petWindow';
+import { createPetWindow, keepOnTop, loadPage } from './petWindow';
 import { SettingsStore } from './settingsStore';
 import { PetTray } from './tray';
-import { FullscreenWatcher } from './fullscreen';
+import { DesktopWatcher } from './fullscreen';
 import { setAutostart } from './autostart';
 import { Updater } from './updater';
 
 const assetsRoot = app.isPackaged ? join(process.resourcesPath, 'assets') : join(app.getAppPath(), 'assets');
 const MAX_CRASH_RELOADS = 3;
 
-async function main(): Promise<void> {
-  const settings = new SettingsStore(join(app.getPath('userData'), 'settings.json'));
+async function main(settings: SettingsStore): Promise<void> {
   const characters = listCharacters(assetsRoot);
   if (!characters.some((c) => c.id === settings.get().character)) settings.set({ character: characters[0]?.id ?? 'meo' });
   let bundle = loadCharacter(assetsRoot, settings.get().character);
@@ -33,20 +32,36 @@ async function main(): Promise<void> {
     const name = cleanName(raw);
     settings.set({ names: name ? { ...rest, [character]: name } : rest });
   });
-  const updater = new Updater(() => settings.get().checkUpdates, (state) => {
+  let crashes = 0;
+  const updater = new Updater(() => settings.get().checkUpdates, (state, wanted) => {
     tray.refresh();
-    if (state.kind === 'available') controller.announce(`มีเวอร์ชัน ${state.version} แล้ว คลิกขวาที่ตัวฉันแล้วกด ⋮ นะ`);
-    if (state.kind === 'ready') controller.announce('โหลดเสร็จแล้ว คลิกขวาแล้วกด ⋮ เพื่อติดตั้งนะ', true);
+    controller.noteUpdate(updater.note);
+    if (state.kind === 'available' && !wanted) controller.announce(`มีเวอร์ชัน ${state.version} แล้ว คลิกขวาที่ตัวฉันแล้วกดอัปเดตได้เลย`);
+    if (state.kind === 'downloading' && state.percent === 0) controller.announce('กำลังโหลดให้นะ เสร็จแล้วฉันจะเปิดใหม่เอง', true);
+    if (state.kind === 'ready' && wanted) controller.announce('ขอไปเปลี่ยนชุดแป๊บนะ เดี๋ยวกลับมา', true);
+    if (state.kind === 'latest' && wanted) controller.announce('ฉันเป็นเวอร์ชันล่าสุดแล้ว', true);
+    if (state.kind === 'failed' && wanted) controller.announce('อัปเดตไม่สำเร็จ ลองกดอีกทีนะ', true);
   });
+  /** Brings the cat back whatever went wrong: hidden, off screen, behind other windows, or no longer drawn. */
+  const rescue = (): void => {
+    crashes = 0;
+    controller.rescue();
+    keepOnTop(win, settings.get().alwaysOnTop);
+    win.moveTop();
+    void loadPage(win, 'pet').catch((error: unknown) => console.error('[overlay]', error));
+  };
   const icon = join(assetsRoot, 'icons', process.platform === 'win32' ? 'icon.ico' : 'tray.png');
-  const tray = new PetTray(icon, settings, controller, () => naming.open(), updater);
+  const tray = new PetTray(icon, settings, controller, () => naming.open(), updater, rescue);
   setAutostart(settings.get().startWithComputer);
   registerPetIpc({ win, controller, bundle: () => bundle, characters, select: (character) => settings.set({ character }),
     wear: ({ slot, id }) => {
       if (id === null || bundle.accessories.some((a) => a.def.id === id && a.def.anchor === slot)) settings.set(slot === 'head' ? { hat: id } : { neck: id });
-    }, askName: () => naming.open(), resume: () => settings.set({ paused: false }), openMenu: () => tray.popup() });
+    }, askName: () => naming.open(), resume: () => settings.set({ paused: false }), update: () => void updater.update(), openMenu: () => tray.popup() });
 
-  const fullscreen = new FullscreenWatcher(win, join(app.isPackaged ? process.resourcesPath : app.getAppPath(), 'native/foreground.node'), (active) => controller.setAside(active));
+  const desktop = new DesktopWatcher(win, join(app.isPackaged ? process.resourcesPath : app.getAppPath(), 'native/foreground.node'), {
+    onFullscreen: (active) => controller.setAside(active),
+    onSunk: () => { if (settings.get().alwaysOnTop) keepOnTop(win, true); },
+  });
 
   settings.onChange((next, prev) => {
     if (next.character !== prev.character) {
@@ -59,11 +74,14 @@ async function main(): Promise<void> {
       }
     }
     if (next.startWithComputer !== prev.startWithComputer) setAutostart(next.startWithComputer);
-    if (next.hideInFullscreen !== prev.hideInFullscreen) fullscreen.setEnabled(next.hideInFullscreen);
-    if (next.alwaysOnTop !== prev.alwaysOnTop) win.setAlwaysOnTop(next.alwaysOnTop);
+    if (next.hideInFullscreen !== prev.hideInFullscreen) desktop.hideInFullscreen(next.hideInFullscreen);
+    if (next.alwaysOnTop !== prev.alwaysOnTop) keepOnTop(win, next.alwaysOnTop);
+    if (next.softwareDrawing !== prev.softwareDrawing) {
+      app.relaunch(); // can only be chosen before the first window
+      app.quit();
+    }
   });
 
-  let crashes = 0;
   win.webContents.on('render-process-gone', (_event, details) => {
     console.error('[overlay] renderer gone:', details.reason);
     if (details.reason !== 'clean-exit' && ++crashes <= MAX_CRASH_RELOADS) void loadPage(win, 'pet');
@@ -75,11 +93,10 @@ async function main(): Promise<void> {
   powerMonitor.on('unlock-screen', () => controller.resume());
 
   app.on('second-instance', () => {
-    settings.set({ visible: true });
-    controller.callToCursor();
+    rescue(); // opened again because it was nowhere to be seen
   });
   app.on('before-quit', () => {
-    fullscreen.dispose();
+    desktop.dispose();
     updater.dispose();
     controller.dispose();
     settings.flush();
@@ -88,16 +105,21 @@ async function main(): Promise<void> {
   await loadPage(win, 'pet');
   controller.start();
   controller.applyVisibility();
-  fullscreen.setEnabled(settings.get().hideInFullscreen);
+  desktop.start();
+  desktop.hideInFullscreen(settings.get().hideInFullscreen);
 }
 
 app.commandLine.appendSwitch('disable-component-update'); // no background downloads
+// Windows may report the little see-through window as covered, and Chromium then stops drawing it.
+app.commandLine.appendSwitch('disable-features', 'CalculateNativeWinOcclusion');
 app.setAppUserModelId('ai.meo.desktopcat');
 if (!app.requestSingleInstanceLock()) {
   app.quit();
 } else {
+  const settings = new SettingsStore(join(app.getPath('userData'), 'settings.json'));
+  if (settings.get().softwareDrawing) app.disableHardwareAcceleration();
   app.on('window-all-closed', () => app.quit());
-  app.whenReady().then(main).catch((error: unknown) => {
+  app.whenReady().then(() => main(settings)).catch((error: unknown) => {
     console.error(error);
     dialog.showErrorBox('MEO AI เปิดไม่สำเร็จ', error instanceof Error ? error.message : String(error));
     app.exit(1);

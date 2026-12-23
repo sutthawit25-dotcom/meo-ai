@@ -34,6 +34,8 @@ export const settingsSchema = z.object({
   speech: z.boolean().default(true),
   hideInFullscreen: z.boolean().default(true),
   startWithComputer: z.boolean().default(false),
+  /** Draws without the graphics card, for computers where the cat stays invisible. Needs a restart. */
+  softwareDrawing: z.boolean().default(false),
   checkUpdates: z.boolean().default(true),
   roam: z.enum(['bottom', 'full']).default('bottom'),
   crossDisplays: z.boolean().default(false),

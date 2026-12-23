@@ -14,6 +14,8 @@ const HIT_RADIUS_MOVING = 6;
 /** It stays easy to hit for a moment after stopping: the hand is still on its way to where the cat was. */
 const SETTLE_MS = 2000;
 const MIN_SLEEP_MS = 12;
+/** The graphics card may come back by itself after a reset, but not always. */
+const LOST_MS = 2500;
 const FX_FRAME_MS = 55;
 const DIP_MS = 55;
 const FOOD_TOP = 6; // rows of a food picture above the bowl, see tools/sprites/foods.py
@@ -60,13 +62,16 @@ export class PetStage {
     this.setView(view);
   }
 
-  static async create(host: HTMLElement, bundle: CharacterBundle, layout: OverlayLayout, view: PetView, onMotionFrame: () => void, windowX: () => number): Promise<PetStage> {
+  static async create(host: HTMLElement, bundle: CharacterBundle, layout: OverlayLayout, view: PetView, onMotionFrame: () => void, windowX: () => number, plain: boolean, onLost: () => void): Promise<PetStage> {
     const app = new Application();
     await app.init({
-      resizeTo: window, backgroundAlpha: 0, antialias: false, preference: 'webgl', powerPreference: 'low-power',
+      resizeTo: window, backgroundAlpha: 0, antialias: false, preference: plain ? 'canvas' : 'webgl', powerPreference: 'low-power',
       resolution: window.devicePixelRatio, autoDensity: true, autoStart: false, sharedTicker: false,
     });
     host.appendChild(app.canvas);
+    let lost = 0;
+    app.canvas.addEventListener('webglcontextlost', () => { lost = window.setTimeout(onLost, LOST_MS); });
+    app.canvas.addEventListener('webglcontextrestored', () => clearTimeout(lost));
     return new PetStage(app, bundle, await CharacterSheets.load(bundle), layout, view, onMotionFrame, windowX);
   }
 
