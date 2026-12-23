@@ -72,6 +72,8 @@ for (const delay of [10, 30, 80]) {
 await close(); await page(`meo.action('wake')`); await zz(1500);
 { let ok = 0; for (let k = 0; k < 6; k++) { await park(); await zz(1500); const [x, y] = spot(await info()); await mouse(`to ${x} ${y}`); await zz(60); const seq = (await info()).v.seq; await mouse('down 1'); await zz(50); await mouse('up 1'); await zz(300); if ((await info()).v.seq !== seq) ok++; } say(`left click gets an answer: ${ok}/6`); }
 { let ok = 0; for (let k = 0; k < 5; k++) { await park(); await zz(600); const [x, y] = spot(await info()); await mouse(`to ${x} ${y}`); await zz(80); await mouse('down 1'); const tx = 250 + k * 90; for (let q = 1; q <= 12; q++) { await mouse(`to ${Math.round(x + (tx - x) * q / 12)} ${Math.round(y - 60 * q / 12)}`); await zz(20); } await zz(120); await mouse('up 1'); await zz(250); const j = await info(); if (Math.abs(j.x + j.l.foot.x - tx) < 70) ok++; else say(`  drag miss ${JSON.stringify(j)}`); await zz(1500); } say(`drag moves the cat: ${ok}/5`); }
+}
+if (part === 'moving') {
 // walking
 { let ok = 0, n = 0; for (const end = Date.now() + 90_000; n < 8 && Date.now() < end;) { await close(); const i = await wait((v) => v.moving, 30_000); if (!i) continue; n++; const [ax, ay] = spot(i); await mouse(`to ${ax} ${ay}`); await zz(350); if (await pressMenu(120)) ok++; } say(`cat walking, a person's pace: ${ok}/${n}`); }
 await close(); await wait((v) => v.moving, 30_000); await lag('with MEO walking');
