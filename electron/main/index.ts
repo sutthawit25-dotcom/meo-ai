@@ -44,7 +44,7 @@ async function main(): Promise<void> {
   registerPetIpc({ win, controller, bundle: () => bundle, characters, select: (character) => settings.set({ character }),
     wear: ({ slot, id }) => {
       if (id === null || bundle.accessories.some((a) => a.def.id === id && a.def.anchor === slot)) settings.set(slot === 'head' ? { hat: id } : { neck: id });
-    }, askName: () => naming.open(), openMenu: () => tray.popup() });
+    }, askName: () => naming.open(), resume: () => settings.set({ paused: false }), openMenu: () => tray.popup() });
 
   const fullscreen = new FullscreenWatcher(win, join(app.isPackaged ? process.resourcesPath : app.getAppPath(), 'native/foreground.node'), (active) => controller.setAside(active));
 

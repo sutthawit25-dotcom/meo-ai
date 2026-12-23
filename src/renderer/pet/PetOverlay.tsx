@@ -6,6 +6,7 @@ import { QuickActions } from './QuickActions';
 import { SpeechBubble } from './SpeechBubble';
 import { Wardrobe } from './Wardrobe';
 import { FoodPicker } from './FoodPicker';
+import { PausedCard } from './PausedCard';
 import { CatPicker } from './CatPicker';
 import { petApi } from './api';
 import { usePointer } from './usePointer';
@@ -55,10 +56,13 @@ export function PetOverlay({ init }: { init: PetInit }) {
   const dragged = view.state === 'DRAGGED';
   useEffect(() => { if (dragged) setMenu(0); }, [dragged]);
   useEffect(() => {
+    api.attend(menu > 0);
     if (!menu) return;
     const timer = setTimeout(() => setMenu(0), MENU_MS);
     return () => clearTimeout(timer);
-  }, [menu]);
+  }, [api, menu]);
+  /** The menu stays for as long as the hand is on it. */
+  const keepOpen = (): void => setMenu((m) => (m && Date.now() - m > 1000 ? Date.now() : m));
 
   const act = (action: UserAction): void => { api.action(action); setMenu(0); };
   const below = layout.ui === 'below';
@@ -72,8 +76,10 @@ export function PetOverlay({ init }: { init: PetInit }) {
         className={`pointer-events-none absolute inset-x-0 z-10 flex justify-center ${below ? 'items-start' : 'items-end'}`}
         style={{ paddingLeft: layout.clip.left, paddingRight: layout.clip.right, ...(below ? { top: layout.foot.y + 10, bottom: 0 } : { top: 0, height: Math.max(0, spriteTop + 2) }) }}
       >
-        {menu && !view.paused ? (
-          <div className="pointer-events-auto">{panel === 'cats'
+        {menu ? (
+          <div className="pointer-events-auto" onPointerMove={keepOpen}>{view.paused
+            ? <PausedCard name={layout.name} onResume={() => { setMenu(0); api.resume(); }} onMore={() => { setMenu(0); api.openMenu(); }} />
+            : panel === 'cats'
             ? <CatPicker characters={init.characters} current={init.bundle.manifest.id} onPick={(id) => { setMenu(0); api.selectCharacter(id); }} />
             : panel === 'wardrobe'
               ? <Wardrobe accessories={init.bundle.accessories} hat={layout.hat} neck={layout.neck} onWear={(choice) => { setMenu(Date.now()); api.wear(choice); }} />

@@ -16,6 +16,8 @@ function nearest(img: HTMLImageElement): Texture {
 
 interface Sheet { frames: Texture[]; alpha: Uint8Array; sheetWidth: number; /** Empty rows under the character, per frame. */ lift: number[] }
 
+interface Mask { width: number; height: number; alpha: Uint8Array }
+
 /** GPU textures and alpha masks for one character. */
 export class CharacterSheets {
   private constructor(
@@ -25,6 +27,7 @@ export class CharacterSheets {
     /** By id, or id/view for the other sides. */
     readonly accessories: Map<string, Texture>,
     readonly foods: Map<string, Texture>,
+    private readonly outfitMasks: Map<string, Mask>,
   ) {}
 
   static async load(bundle: CharacterBundle): Promise<CharacterSheets> {
@@ -66,14 +69,31 @@ export class CharacterSheets {
         alpha, sheetWidth: img.width, lift,
       });
     }
+    const outfitMasks = new Map(outfitImages.map(([key, img]): [string, Mask] => {
+      canvas.width = img.width;
+      canvas.height = img.height;
+      ctx.drawImage(img, 0, 0);
+      const rgba = ctx.getImageData(0, 0, img.width, img.height).data;
+      return [key, { width: img.width, height: img.height, alpha: Uint8Array.from({ length: img.width * img.height }, (_, i) => (rgba[i * 4 + 3]! > 40 ? 1 : 0)) }];
+    }));
     const textures = (list: (readonly [string, HTMLImageElement])[]) => new Map(list.map(([key, img]) => [key, nearest(img)]));
     const fx = textures(fxImages);
     const accessories = textures(outfitImages);
-    return new CharacterSheets(bundle, sheets, fx, accessories, textures(foodImages));
+    return new CharacterSheets(bundle, sheets, fx, accessories, textures(foodImages), outfitMasks);
   }
 
   texture(animation: string, frame: number): Texture { return this.sheets.get(animation)!.frames[frame]!; }
   lift(animation: string, frame: number): number { return this.sheets.get(animation)!.lift[frame]!; }
+
+  /** Is there a pixel of this hat or collar within `radius`? (x, y) are pixels of its own picture. */
+  worn(key: string, x: number, y: number, radius: number): boolean {
+    const m = this.outfitMasks.get(key);
+    if (!m) return false;
+    for (let yy = Math.floor(y - radius); yy <= y + radius; yy++) {
+      for (let xx = Math.floor(x - radius); xx <= x + radius; xx++) if (xx >= 0 && yy >= 0 && xx < m.width && yy < m.height && m.alpha[yy * m.width + xx]) return true;
+    }
+    return false;
+  }
 
   /** Is there a character pixel within `radius` sprite pixels of (x, y)? */
   solid(animation: string, frame: number, x: number, y: number, radius: number): boolean {

@@ -12,7 +12,8 @@ interface Options { api: MeoPetApi; stage: PetStage | null; host: RefObject<HTML
 export function usePointer({ api, stage, host, onMenu }: Options): void {
   useEffect(() => {
     if (!stage) return;
-    let press: { x: number; y: number; part: 'head' | 'body'; dragging: boolean } | null = null;
+    let press: { x: number; y: number; part: 'head' | 'body'; button: number; dragging: boolean } | null = null;
+    let menuAt = -Infinity;
     let rub = { x: 0, dir: 0, turns: [] as number[] };
 
     const overUi = (x: number, y: number): boolean => document.elementFromPoint(x, y)?.closest('[data-hit]') != null;
@@ -45,30 +46,38 @@ export function usePointer({ api, stage, host, onMenu }: Options): void {
       press = null;
       if (!ended) return;
       if (ended.dragging) api.drag('end');
+      else if (ended.button !== 0) return;
+      else if (clicked && stage.paused) onMenu(); // it cannot react, so say why
       else if (clicked) api.action(ended.part === 'head' ? 'pet' : 'poke');
     };
     const down = (e: PointerEvent): void => {
-      if (e.button !== 0 || overUi(e.clientX, e.clientY)) return;
+      if ((e.button !== 0 && e.button !== 2) || overUi(e.clientX, e.clientY)) return;
       const part = stage.hitTest(e.clientX, e.clientY);
       if (!part) return;
       document.documentElement.setPointerCapture(e.pointerId);
-      press = { x: e.screenX, y: e.screenY, part, dragging: false };
+      press = { x: e.screenX, y: e.screenY, part, button: e.button, dragging: false };
+      // Opened on the way down: by the time the button is up, the cat may have walked on.
+      if (e.button === 2) {
+        menuAt = performance.now();
+        onMenu();
+      }
     };
     const move = (e: PointerEvent): void => {
       if (press && e.buttons === 0) release(false); // the button was released where we could not see it
       if (!press) {
         updateHover(e.clientX, e.clientY);
         trackRub(e);
-      } else if (!press.dragging && Math.hypot(e.screenX - press.x, e.screenY - press.y) > DRAG_THRESHOLD) {
+      } else if (press.button === 0 && !press.dragging && Math.hypot(e.screenX - press.x, e.screenY - press.y) > DRAG_THRESHOLD) {
         press.dragging = true;
         api.drag('start');
       }
     };
-    const up = (e: PointerEvent): void => { if (e.button === 0) release(true); };
+    const up = (e: PointerEvent): void => { if (e.button === press?.button) release(true); };
     const cancel = (): void => release(false);
     const context = (e: MouseEvent): void => {
       e.preventDefault();
-      if (stage.hitTest(e.clientX, e.clientY)) onMenu();
+      // Long press on a touch screen; a mouse has already been handled.
+      if (performance.now() - menuAt > 1500 && stage.hitTest(e.clientX, e.clientY)) onMenu();
     };
 
     window.addEventListener('pointerdown', down);

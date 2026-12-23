@@ -14,6 +14,8 @@ export const IPC = {
   action: 'pet:action',
   feed: 'pet:feed',
   drag: 'pet:drag',
+  attend: 'pet:attend',
+  resume: 'pet:resume',
   menu: 'pet:menu',
   log: 'pet:log',
   character: 'pet:character',
@@ -64,6 +66,10 @@ export interface MeoPetApi {
   action(action: z.infer<typeof actionSchema>): void;
   feed(food: FoodId): void;
   drag(phase: z.infer<typeof dragSchema>): void;
+  /** The quick menu is open (send again to extend) or closed: the cat waits meanwhile. */
+  attend(on: boolean): void;
+  /** Ends the pause chosen in the menu. */
+  resume(): void;
   openMenu(): void;
   selectCharacter(id: string): void;
   wear(choice: Wear): void;

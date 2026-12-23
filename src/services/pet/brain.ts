@@ -38,6 +38,7 @@ export class PetBrain {
   private run: Running;
   private lastTick: number;
   private dragging = false;
+  private heldUntil = -Infinity;
   private pace = 0;
   private setOffAt = 0;
   private origin: Vec = { x: 0, y: 0 };
@@ -117,6 +118,18 @@ export class PetBrain {
     else this.run = this.begin(USER_ACTIVITIES.wake, now);
   }
 
+  /**
+   * The owner is reaching for the cat: it stops walking off for a while, but goes on breathing, looking and grooming.
+   * `firm` also ends a walk the owner asked for, such as when the menu opens. Calling again extends it.
+   */
+  stay(ms: number, now: number, firm = false): void {
+    this.heldUntil = Math.max(this.heldUntil, now + ms);
+    if (firm || this.run.activity.priority > Priority.USER) this.interruptMove(now);
+  }
+
+  /** Free to walk again. */
+  release(): void { this.heldUntil = -Infinity; }
+
   /** Drops the current walk, e.g. after the position was locked. */
   interruptMove(now: number): void {
     if (this.run.target) this.advance(now);
@@ -165,12 +178,12 @@ export class PetBrain {
     }
     this.scheduler.finished(activity.id, now);
     const next = this.world.need?.()
-      ?? this.scheduler.next(now, (a) => this.possible(a), (a) => this.world.weigh?.(a) ?? 1);
+      ?? this.scheduler.next(now, (a) => this.possible(a, now), (a) => this.world.weigh?.(a) ?? 1);
     this.begin(next, now);
   }
 
-  private possible(activity: Activity): boolean {
-    if (!this.world.canMove() && activity.steps.some((s) => s.kind === 'move')) return false;
+  private possible(activity: Activity, now: number): boolean {
+    if ((!this.world.canMove() || now < this.heldUntil) && activity.steps.some((s) => s.kind === 'move')) return false;
     return !activity.steps.some((s) => s.kind === 'move' && s.to === 'owner') || Boolean(this.world.owner?.());
   }
 
@@ -182,7 +195,7 @@ export class PetBrain {
       this.update({ state: step.state, animation: step.animation, fx: step.fx ?? null, say, food: step.food ?? null, moving: false });
       return true;
     }
-    if (!this.world.canMove()) return false;
+    if (!this.world.canMove() || (now < this.heldUntil && activity.priority > Priority.USER)) return false;
     const area = this.world.area(this.pos);
     const to = step.to === 'owner' ? this.world.owner?.() : step.to;
     if (step.to === 'owner' && !to) return false;

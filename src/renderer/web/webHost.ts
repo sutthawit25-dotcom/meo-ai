@@ -7,7 +7,7 @@ import type { MeoPetApi, OverlayLayout, Wear } from '@shared/ipc';
 import type { PetView, Rect, UserAction, Vec } from '@shared/pet';
 import { PetBrain } from '@services/pet/brain';
 import { clampTo, contains, footArea } from '@services/pet/roam';
-import { footFromGrab, groundSpeed, windowGeometry } from '@services/pet/windowGeometry';
+import { footFromGrab, groundSpeed, noticeArea, windowGeometry } from '@services/pet/windowGeometry';
 
 async function json(url: string): Promise<unknown> {
   const res = await fetch(url);
@@ -77,6 +77,8 @@ export class WebHost {
       action: (a) => this.act(a),
       feed: (food) => this.feed(food),
       drag: (phase) => (phase === 'start' ? this.startDrag() : this.endDrag()),
+      attend: (on) => { if (on) this.brain.stay(15_000, performance.now(), true); else this.brain.release(); this.place(); },
+      resume: () => this.brain.setPaused(false, performance.now()),
       onCharacter: subscribe(this.swaps), selectCharacter: (id) => this.onSelect(id),
       askName: () => this.onAskName(),
       wear: (choice) => this.onWear(choice),
@@ -121,6 +123,7 @@ export class WebHost {
 
   setCharacter(bundle: CharacterBundle): void {
     this.endDrag();
+    this.brain.release();
     this.bundle = bundle;
     this.care.select(bundle.manifest.id, Date.now());
     this.brain.moveTo(clampTo(this.brain.position, this.area('full')));
@@ -142,7 +145,9 @@ export class WebHost {
 
   private trackCursor(x: number, y: number): void {
     this.cursor = { x, y };
-    if (this.dragging) this.tick();
+    if (this.dragging) return this.tick();
+    // A hand moving towards a walking cat makes it stop, so it can be clicked.
+    if (contains(noticeArea(this.bundle.manifest, this.scale, this.brain.position, this.brain.view), this.cursor)) this.brain.stay(2000, performance.now());
   }
 
   private poll(): void {

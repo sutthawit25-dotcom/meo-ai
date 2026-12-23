@@ -140,6 +140,30 @@ describe('PetBrain', () => {
     expect(brain.view.say).toBe('โหลดเสร็จแล้ว');
   });
 
+  it('waits while the owner reaches for it, then walks again', () => {
+    const { brain, run, now } = make();
+    for (let i = 0; i < 3000 && !brain.view.moving; i++) run(100);
+    expect(brain.view.moving).toBe(true);
+    brain.stay(5000, now());
+    const held = brain.position;
+    expect(brain.view.moving).toBe(false);
+    run(4900);
+    expect(brain.position).toEqual(held);
+    for (let i = 0; i < 3000 && !brain.view.moving; i++) run(100);
+    expect(brain.view.moving).toBe(true);
+  });
+
+  it('still obeys a call while waiting, and stops even that when the menu opens', () => {
+    const { brain, now } = make();
+    brain.stay(60_000, now());
+    expect(brain.call({ x: 40, y: 480 }, now())).toBe(true);
+    expect(brain.view.moving).toBe(true);
+    brain.stay(2000, now()); // a passing hand does not cancel an order
+    expect(brain.view.moving).toBe(true);
+    brain.stay(2000, now(), true);
+    expect(brain.view.moving).toBe(false);
+  });
+
   it('uses its name when it speaks', () => {
     const { brain, now } = make();
     expect(brain.view.say).toContain('โมจิ');

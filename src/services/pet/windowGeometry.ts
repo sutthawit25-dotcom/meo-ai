@@ -38,3 +38,14 @@ export function groundSpeed(m: CharacterManifest, animation: string, scale: numb
   const a = m.animations[animation];
   return a?.stride ? (a.stride * a.fps * scale) / a.frames : 40 * scale;
 }
+
+const REACH = 24;
+/** A hand aims at where the cat was about this long ago, so a running cat has to notice it from further away. */
+const HAND_LAG_S = 0.6;
+
+/** A cursor moving inside this area is a hand on its way to the cat. */
+export function noticeArea(m: CharacterManifest, scale: number, p: { x: number; y: number }, view: { moving: boolean; animation: string }) {
+  const half = (m.frame.width * scale) / 2 + (view.moving ? groundSpeed(m, view.animation, scale) * HAND_LAG_S : 0);
+  const height = m.origin.y * scale;
+  return { x: p.x - half, y: p.y - height, width: half * 2, height: height + REACH };
+}

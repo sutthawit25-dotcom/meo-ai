@@ -6,11 +6,14 @@ import type { PetView, UserAction, Vec } from '@shared/pet';
 import { PetCare } from '@services/pet/care';
 import { PetBrain } from '@services/pet/brain';
 import { clampTo, contains, distanceTo, footArea } from '@services/pet/roam';
-import { footFromGrab, groundSpeed, windowGeometry } from '@services/pet/windowGeometry';
+import { footFromGrab, groundSpeed, noticeArea, windowGeometry } from '@services/pet/windowGeometry';
 import type { SettingsStore } from './settingsStore';
 
 const IDLE_TICK_MS = 100;
-const CURSOR_POLL_MS = 60;
+const CURSOR_POLL_MS = 40;
+/** How long the cat waits after the hand last moved beside it, and at most while its menu is open. */
+const NOTICE_MS = 2000;
+const MENU_MS = 15_000;
 const CARE_SAVE_MS = 60_000;
 const HOP_CHANCE = 0.12;
 
@@ -21,12 +24,14 @@ export class PetController {
   private careSavedAt = Date.now();
   private tickTimer: NodeJS.Timeout | null = null;
   private cursorTimer: NodeJS.Timeout | null = null;
-  private interactive = false;
+  /** null: unknown, so the next request always reaches the window. */
+  private interactive: boolean | null = false;
   private dragging = false;
   private suspended = false;
   /** Out of the way while something fills the screen. */
   private aside = false;
   private cursorInside = false;
+  private cursor: Vec = { x: 0, y: 0 };
   private layoutKey = '';
   private boundsKey = '';
 
@@ -88,7 +93,10 @@ export class PetController {
   applyVisibility(): void {
     if (this.win.isDestroyed()) return;
     if (this.shown) {
+      this.boundsKey = '';
+      this.interactive = null;
       this.applyWindow();
+      this.setInteractive(false);
       this.win.showInactive();
     } else this.win.hide();
     this.updateTimers();
@@ -139,6 +147,7 @@ export class PetController {
   /** Swaps the cat in place; the new one keeps the position and says hello. */
   setCharacter(manifest: CharacterManifest): void {
     this.endDrag();
+    this.brain.release();
     this.setInteractive(false);
     this.manifest = manifest;
     this.care.select(manifest.id, Date.now());
@@ -172,6 +181,13 @@ export class PetController {
     if (value === this.interactive || this.win.isDestroyed()) return;
     this.interactive = value;
     this.win.setIgnoreMouseEvents(!value, { forward: true });
+  }
+
+  /** The quick menu opened or closed. It hangs above the cat, so the cat must not carry it away. */
+  attend(on: boolean): void {
+    if (on) this.brain.stay(MENU_MS, Date.now(), true);
+    else this.brain.release();
+    this.applyWindow();
   }
 
   startDrag(): void {
@@ -248,7 +264,11 @@ export class PetController {
     this.applyWindow();
   }
 
-  private readonly onDisplaysChanged = (): void => { if (!this.win.isDestroyed()) this.keepOnScreen(); };
+  private readonly onDisplaysChanged = (): void => {
+    if (this.win.isDestroyed()) return;
+    this.boundsKey = ''; // the system may have moved the window by itself
+    this.keepOnScreen();
+  };
 
   private followCursor(): void {
     const { scale } = this.settings.get();
@@ -288,6 +308,8 @@ export class PetController {
     const c = screen.getCursorScreenPoint();
     const b = this.win.getBounds();
     const inside = contains(b, c);
+    this.notice(c);
+    if (inside && !this.cursorInside) this.interactive = null;
     if (inside) this.send(IPC.cursor, { x: c.x - b.x, y: c.y - b.y });
     else if (this.cursorInside) {
       this.send(IPC.cursor, null);
@@ -295,6 +317,15 @@ export class PetController {
     }
     this.cursorInside = inside;
   };
+
+  /** A hand moving towards a walking cat makes it stop, so it can be clicked. A resting cursor does not. */
+  private notice(c: Vec): void {
+    const still = c.x === this.cursor.x && c.y === this.cursor.y;
+    this.cursor = c;
+    if (still) return;
+    const near = noticeArea(this.manifest, this.settings.get().scale, this.brain.position, this.brain.view);
+    if (contains(near, c)) this.brain.stay(NOTICE_MS, Date.now());
+  }
 
   private updateTimers(): void {
     this.stopTimers();

@@ -9,6 +9,10 @@ import { FxLayer } from './fxLayer';
 import { SoftBody } from './softBody';
 
 const HIT_RADIUS = 2;
+/** A walking cat is harder to hit, so more of what surrounds it counts. */
+const HIT_RADIUS_MOVING = 6;
+/** It stays easy to hit for a moment after stopping: the hand is still on its way to where the cat was. */
+const SETTLE_MS = 2000;
 const MIN_SLEEP_MS = 12;
 const FX_FRAME_MS = 55;
 const DIP_MS = 55;
@@ -20,6 +24,7 @@ export class PetStage {
   private readonly body = new Container();
   private readonly sprite = new Sprite();
   private readonly outfit = { head: new Sprite(), neck: new Sprite() };
+  private readonly worn = { head: '', neck: '' };
   private readonly food = new Sprite();
   private readonly shadow = new Graphics();
   private readonly fx: FxLayer;
@@ -27,6 +32,7 @@ export class PetStage {
   private readonly soft = new SoftBody();
   private pending: { animation: string; at: number } | null = null;
   private lastFrameAt = 0;
+  private stoppedAt = -Infinity;
   private lastX = 0;
   private travel = 0;
   private shown: FrameRef = { animation: 'idle', frame: 0 };
@@ -82,6 +88,7 @@ export class PetStage {
   setView(view: PetView): void {
     const now = performance.now();
     if (view.seq !== this.view.seq) this.travel = 0;
+    if (this.view.moving && !view.moving) this.stoppedAt = now;
     this.view = view;
     if (view.animation === this.player.animation) {
       this.pending = null;
@@ -99,6 +106,8 @@ export class PetStage {
     this.wake();
   }
 
+  get paused(): boolean { return this.view.paused; }
+
   /** Point in window CSS pixels -> which part of the cat is there. */
   hitTest(x: number, y: number): 'head' | 'body' | null {
     const { origin, animations } = this.bundle.manifest;
@@ -106,7 +115,12 @@ export class PetStage {
     const px = origin.x + (this.mirrored ? -dx : dx);
     const py = origin.y + (y - this.layout.foot.y) / this.pixel;
     const { animation, frame } = this.shown;
-    if (!this.sheets.solid(animation, frame, px, py, HIT_RADIUS)) return null;
+    const radius = this.view.moving || performance.now() - this.stoppedAt < SETTLE_MS ? HIT_RADIUS_MOVING : HIT_RADIUS;
+    for (const slot of ['head', 'neck'] as const) {
+      const { visible, pivot, position, scale } = this.outfit[slot];
+      if (visible && this.sheets.worn(this.worn[slot], (px - origin.x - position.x) * scale.x + pivot.x, py - origin.y - position.y + pivot.y, radius)) return slot === 'head' ? 'head' : 'body';
+    }
+    if (!this.sheets.solid(animation, frame, px, py, radius)) return null;
     const [, neckY] = animations[animation]!.anchors[frame]!.neck;
     return py < neckY ? 'head' : 'body';
   }
@@ -220,7 +234,8 @@ export class PetStage {
       const [x, y] = anchors[slot];
       const view = viewOf(animation);
       const other = view && def.views[view];
-      sprite.texture = this.sheets.accessories.get(other ? `${def.id}/${view}` : def.id)!;
+      this.worn[slot] = other ? `${def.id}/${view}` : def.id;
+      sprite.texture = this.sheets.accessories.get(this.worn[slot])!;
       const pivot = other ? other.origin : def.origin;
       sprite.pivot.set(pivot.x, pivot.y);
       // Side pictures look right; some sheets, such as walk_left, are drawn looking left.
