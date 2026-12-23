@@ -6,10 +6,11 @@ import numpy as np
 from scipy import ndimage as nd
 
 rgb = lambda *c: np.array([*c, 255], 'uint8')
-INK, CREAM = rgb(16, 11, 13), rgb(250, 232, 212)
-MASK, SOFT, HAZE = rgb(108, 78, 70), rgb(140, 104, 92), rgb(200, 164, 144)      # seal brown of the face, its edge, and the fade into cream
-IRIS, DEEP, GLOW, WHITE = rgb(88, 152, 226), rgb(46, 96, 176), rgb(158, 208, 248), rgb(255, 255, 252)
-LIP, TONGUE, MOUTH = rgb(44, 28, 30), rgb(240, 140, 146), rgb(150, 52, 60)
+# only the two blues of the iris are new; everything else is a colour her coat, the bowl or the tongue already has
+INK, CREAM = rgb(18, 13, 21), rgb(251, 232, 212)
+MASK, SOFT, HAZE = rgb(112, 80, 72), rgb(149, 109, 97), rgb(195, 153, 136)      # seal brown of the face, its edge, and the fade into cream
+IRIS, DEEP, GLOW, WHITE = rgb(88, 152, 226), rgb(46, 96, 176), rgb(150, 206, 240), rgb(255, 255, 250)
+LIP, TONGUE, MOUTH = rgb(34, 25, 31), rgb(236, 130, 130), rgb(176, 56, 64)
 
 # pose: between the eyes (x, y), tilt in degrees, distance of an eye from the middle, look of the eyes, mouth
 FACES = {'idle': (35.5, 26.0, -6, 8.6, 'open', 'smile'), 'sit': (25.3, 25.8, -7, 7.8, 'open', 'smile'), 'walk': (45.4, 25.0, -7, 7.8, 'open', 'smile'),
