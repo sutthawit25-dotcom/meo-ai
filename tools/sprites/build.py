@@ -116,6 +116,14 @@ def warp_px(px, dx, dy):
     out = np.zeros_like(px); out[ok] = px[sy[ok], sx[ok]]; return out
 
 
+def steady(b, fx, fy, nod=0.0, push=0.0):
+    """Bends the body of a side view by the fields fx, fy, but carries the head as one piece: a sheared face has crooked eyes.
+    Returns the pixels and how far the head went."""
+    hx, _ = b.head; _, ny = b.neck; fx, fy = np.broadcast_to(fx, XX.shape).astype(float), np.broadcast_to(fy, XX.shape).astype(float); row = int(np.clip(ny - 8, 0, H - 1))
+    w = smooth((XX - (hx - 23)) / 6) * smooth((ny + 7 - YY) / 6); mx, my = int(round(fx[row, hx] + push)), int(round(fy[row, hx] + nod))
+    return warp_px(b.px, np.floor(fx * (1 - w) + mx * w + .5), np.floor(fy * (1 - w) + my * w + .5)), (mx, my)
+
+
 # pose: (x0, y0, x1, y1 of the tail, pivot where it joins the body), in pose pixels
 TAILS = {
     'idle': (-3, 42, 10, 70, (10, 56)), 'blink': (-3, 43, 11, 70, (11, 57)), 'sit': (-3, 41, 10, 70, (10, 55)),
@@ -250,14 +258,14 @@ def side_walk(name, body, hips, colours, sock_len, zone, reach, size, n=32, **ta
         bob = -RISE - 0.5 * float(np.cos(TAU * (step2 - .5)))           # a cat glides: the back hardly rises
         rock = 0.022 * sin(step2, .10)                                  # shoulders and hips take the weight in turn
         # the head is held level while the shoulders work underneath it
-        b = rig(name, src=body, nod=.5 * float(np.cos(TAU * (step2 - .5))) - rock * 14, tail=.6 * tail['amp'] * sin(t), curl=.8 * tail['curl'] * sin(t, -.18), tip=6 * sin(t, -.34))
-        dy = np.floor(bob + rock * (XX - CX) + .5); bp = warp_px(b.px, 0, dy); g = BASE - 3; L = []
+        b = rig(name, src=body, tail=.6 * tail['amp'] * sin(t), curl=.8 * tail['curl'] * sin(t, -.18), tip=6 * sin(t, -.34))
+        bp, (_, my) = steady(b, 0, bob + rock * (XX - CX), nod=-rock * (b.head[0] - CX)); g = BASE - 3; L = []
         at = lambda x, y: (x, y + bob + rock * (x - CX))
         for i, ((hx, hy), ph) in enumerate(zip(hips, GAIT)):
             p = t + ph; dx = reach * reach_at(p)
             L.append(Leg(at(hx + dx * .16, hy), (hx + dx, g - max(0, LIFT(step(p))) - (i > 1)), BEND(step(p)), min(1, max(0, PITCH(step(p)))), hind=i % 2 == 1))
         q = compose(bp, L[:2], L[2:], colours, sock_len, zone - RISE, size=size)
-        h, k = at(*b.head), at(*b.neck); return Frame(q, (b.head[0], round(h[1])), (b.neck[0], round(k[1])), 0)
+        return Frame(q, (b.head[0], b.head[1] + my), (b.neck[0], b.neck[1] + my), 0)
     return loop(n, frame)
 
 
@@ -275,16 +283,16 @@ G_PITCHB = cycle([(0, .035),  (.18, .055),   (.36, .01),     (.54, -.045),   (.7
 def side_run(name, body, hips, colours, sock_len, zone, size, n=24, reach=11, lift=1.0, **tail):
     def frame(t):
         air, long, pitch = G_AIR(t) + 1.5, G_LONG(t), G_PITCHB(t)
-        b = rig(name, src=body, bob=1.0 * sin(t, .05), sway=.8 * long, tilt=-.5 * pitch, tail=tail['base'] - 7 * long, curl=tail['base'] * .8 + 14 * sin(t, -.2))
+        b = rig(name, src=body, bob=1.0 * sin(t, .05), sway=.8 * long, tail=tail['base'] - 7 * long, curl=tail['base'] * .8 + 14 * sin(t, -.2))
         back = np.exp(-((XX - CX + 9) / 13) ** 2) * 1.5 * long          # the spine rounds when bunched and dips when stretched
-        sx = 0.075 * long; bp = warp_px(b.px, sx * (XX - CX), -air - pitch * (XX - CX) + back); g = BASE - 3
+        sx = 0.075 * long; bp, (mx, my) = steady(b, sx * (XX - CX), -air - pitch * (XX - CX) + back); g = BASE - 3
         at = lambda x, y: (x + sx * (x - CX), y - air - pitch * (x - CX))
         def leg(i, p):
             hx, hy = hips[i]
             return Leg(at(hx, hy), (hx + sx * (hx - CX) + reach * G_X(p), g - lift * max(0, G_LIFT(p)) - (i > 1)), G_BEND(p), min(1, max(0, G_PITCH(p))), hind=i % 2 == 1)
         L = [leg(0, t - .42), leg(1, t), leg(2, t - .49), leg(3, t - .07)]
         q = compose(bp, L[:2], L[2:], colours, sock_len, zone - round(air) - 1, size=size)
-        h, k = at(*b.head), at(*b.neck); return Frame(q, (round(h[0]), round(h[1])), (round(k[0]), round(k[1])), 0)
+        return Frame(q, (b.head[0] + mx, b.head[1] + my), (b.neck[0] + mx, b.neck[1] + my), 0)
     return loop(n, frame)
 
 

@@ -108,6 +108,7 @@ def compose(body, near, far, colours, sock_len, zone, facing=1, size=(7.2, 3.9))
     fill = union & ~torso
     layer[fill] = thigh
     layer[fill & legs[0]] = front
+    if facing: layer[fill & (XX > near[0].hip[0] - 2)] = front            # corners rounded off at the breast
     inside = nd.binary_erosion(union)
     ink = (layer[..., :3].astype(int).sum(-1) < 150) & torso
     layer[ink & inside & (YY >= zone)] = thigh

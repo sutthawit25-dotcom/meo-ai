@@ -84,7 +84,7 @@ def slid(k, p, **kw):
 
 def standing(k, tail=0.0, curl=0.0, breath=0.0, low=0.0, back=0.0, nod=0.0):
     """Side view, all four paws on the floor. low: how far the body sinks between the legs; back: weight shifted to the hind legs (pixels)."""
-    p, hips, zone = k.make_side(None); p = warp_px(p, float(SPACE), 0.0); b = slid(k, p, breath=breath, tail=tail, curl=curl, nod=nod); g = B.BASE - 3; low = round(low); back = round(back)
+    p, hips, zone = k.make_side(None); p = warp_px(p, float(SPACE), 0.0); b = slid(k, p, breath=breath, tail=tail, curl=curl); px, (_, my) = B.steady(b, 0, 0, nod=nod); b = Frame(px, (b.head[0], b.head[1] + my), (b.neck[0], b.neck[1] + my), 0); g = B.BASE - 3; low = round(low); back = round(back)
     b = b.shift(-back, low) if low or back else b; b.px[B.BASE - 1:] = 0        # long belly fur rests on the floor
     L = [Leg((x + SPACE - back, y + low), (x + SPACE, g - (i > 1)), .4 + .42 * low, 0, hind=i % 2 == 1) for i, (x, y) in enumerate(hips)]
     return Frame(compose(b.px, L[:2], L[2:], k.colours, k.sock, zone + low, size=k.size), b.head, b.neck, 0)

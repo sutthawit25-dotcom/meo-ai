@@ -5,7 +5,7 @@ Feet only change place while they are in the air.
 """
 import numpy as np
 import build as B
-from build import lerp_keys, sin, smooth, warp_px, rig, Frame, TAU
+from build import lerp_keys, sin, smooth, steady, warp_px, rig, Frame, TAU
 from legs import compose, Leg, INK, shape
 
 FRAMES, FPS, R = 80, 24, 7
@@ -54,9 +54,9 @@ def play_round(k, look, FAR_X, LEFT):
         chew = K((0, 0), (.68, 0), (.71, 1), (.735, 0), (.76, 1), (.785, 0), (1, 0))
         look_up = K((0, 0), (.28, 0), (.34, 1), (.50, .6), (.58, 0), (1, 0))
         rump = smooth((CX - 2 - B.XX) / 18)
-        b = rig(name, src=p, nod=1.0 * bow - 2.2 * look_up + 2.4 * chew, turn=1.2 * look_up, tail=5 + 5 * sin(9 * t) * (.4 + .6 * (1 - gather)), curl=6 * sin(9 * t, -.15), tip=9 * sin(9 * t, -.3))
+        b = rig(name, src=p, tail=5 + 5 * sin(9 * t) * (.4 + .6 * (1 - gather)), curl=6 * sin(9 * t, -.15), tip=9 * sin(9 * t, -.3))
         dy = lambda x: low - air - pitch * (x - CX); shake = lambda x: shiver * float(smooth(np.array((CX - 2 - x) / 18)))
-        body = warp_px(b.px, np.floor(shiver * rump + .5), np.floor(low - air - pitch * (B.XX - CX) + .5)); body[g + 1:] = 0
+        body, (mx, my) = steady(b, shiver * rump, low - air - pitch * (B.XX - CX), nod=.6 * bow - 1.6 * look_up + 1.6 * chew, push=1.4 * look_up); body[g + 1:] = 0
         at = lambda x, y: (x + shake(x), y + dy(x))
         # ---- the ball
         rolls = K((0, 0), (.295, 0)) if t < .295 else 1 - (1 - min(1, (t - .295) / .20)) ** 2.4
@@ -84,5 +84,5 @@ def play_round(k, look, FAR_X, LEFT):
         if hold: keep = np.roll(shape(B.XX, B.YY, L[0], k.size) & (B.YY > L[0].foot[1] - 4), s, 1)
         paw_px = q.copy(); ball(q, bx, B.BASE - 1 - R - h + flat * R, (bx - near_x) / R, look, flat=flat)
         q[keep & (paw_px[..., 3] > 0)] = paw_px[keep & (paw_px[..., 3] > 0)]
-        point = lambda pt: (pt[0] + s, int(round(pt[1] + dy(pt[0])))); out.append(Frame(q, point(b.head), point(b.neck), 0))
+        point = lambda pt: (pt[0] + s + mx, pt[1] + my); out.append(Frame(q, point(b.head), point(b.neck), 0))
     return out
