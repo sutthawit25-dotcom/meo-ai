@@ -29,7 +29,7 @@ BREEDS = {
                   sleep=(28, (26, 8), (26, 28)), jump=(26, (36, 4), (34, 25)), play=(25, (24, 6), (24, 30)), happy=(26, (20, 5), (20, 32)), sad=(25, (24, 5), (24, 32))),
         eyes=dict(idle=((20, 19, 7, 7), (34, 19, 7, 7)), sit=((11, 18, 7, 6), (24, 18, 6, 6)), walk=((44, 14, 5, 6),)), mouth=(31, 27), sitmouth=(21, 25),
         legs=(rgb(246, 232, 222), rgb(255, 247, 238), rgb(206, 184, 176), rgb(222, 204, 196)), walk=(37, 9, 40, 34, (43, 33)), fur=(11, 18, 26, 33),
-        walktail=((-3, 0, 13, 26, (9, 27)), ((13, 0, 16, 14),)), tailblob=(4, 40, 11), happytail=(48, 32, 12), reach=6, size=(6.6, 3.9), sock=5, gallop=8, clean=.72, stamp=True),
+        walktail=((-3, 0, 13, 26, (9, 27)), ((13, 0, 16, 14),)), tailblob=(4, 40, 11), happytail=(48, 32, 12), reach=6, size=(6.6, 3.9), sock=5, gallop=8, fold=.7, clean=.72, stamp=True),
     'maine-coon': dict(name='เมนคูน', order=2,
         meta=dict(idle=(30, (33, 8), (33, 37)), blink=(28, (29, 8), (28, 33)), sit=(22, (22, 6), (23, 35)), walk=(30, (45, 8), (43, 35)), run=(27, (38, 9), (36, 31)),
                   sleep=(27, (20, 8), (20, 28)), jump=(26, (38, 6), (34, 28)), play=(25, (36, 6), (34, 25)), happy=(23, (21, 5), (22, 33)), sad=(23, (26, 5), (26, 31))),
@@ -141,7 +141,7 @@ class Cat:
         p, hips, zone = self.side(lids); return B.side_walk('walk', p, hips, c_(self), self.c.get('sock', 5), zone, self.c['reach'] + 1, self.c.get('size', (7.2, 3.9)), amp=6, curl=13)
 
     def run(self):
-        p, hips, zone = self.side(); return B.side_run('walk', p, hips, c_(self), self.c.get('sock', 5), zone, self.c.get('size', (7.2, 3.8)), reach=self.c.get('gallop', 11), base=-9)
+        p, hips, zone = self.side(); return B.side_run('walk', p, hips, c_(self), self.c.get('sock', 5), zone, self.c.get('size', (7.2, 3.8)), reach=self.c.get('gallop', 11), lift=self.c.get('fold', 1.0), base=-9)
 
     def tail_sprite(self):
         (x0, y0, x1, y1, _), extra = self.c['walktail']; k = B.KEY['walk']; m = np.zeros(k.shape[:2], bool)

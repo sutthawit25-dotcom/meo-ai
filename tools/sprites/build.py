@@ -272,7 +272,7 @@ G_LONG  = cycle([(0, -.35),   (.18, .25),    (.36, 1.0),     (.54, .25),     (.7
 G_PITCHB = cycle([(0, .035),  (.18, .055),   (.36, .01),     (.54, -.045),   (.72, -.04),    (.86, .0)])         # nose up +, nose down -
 
 
-def side_run(name, body, hips, colours, sock_len, zone, size, n=24, reach=11, **tail):
+def side_run(name, body, hips, colours, sock_len, zone, size, n=24, reach=11, lift=1.0, **tail):
     def frame(t):
         air, long, pitch = G_AIR(t) + 1.5, G_LONG(t), G_PITCHB(t)
         b = rig(name, src=body, bob=1.0 * sin(t, .05), sway=.8 * long, tilt=-.5 * pitch, tail=tail['base'] - 7 * long, curl=tail['base'] * .8 + 14 * sin(t, -.2))
@@ -281,7 +281,7 @@ def side_run(name, body, hips, colours, sock_len, zone, size, n=24, reach=11, **
         at = lambda x, y: (x + sx * (x - CX), y - air - pitch * (x - CX))
         def leg(i, p):
             hx, hy = hips[i]
-            return Leg(at(hx, hy), (hx + sx * (hx - CX) + reach * G_X(p), g - max(0, G_LIFT(p)) - (i > 1)), G_BEND(p), min(1, max(0, G_PITCH(p))), hind=i % 2 == 1)
+            return Leg(at(hx, hy), (hx + sx * (hx - CX) + reach * G_X(p), g - lift * max(0, G_LIFT(p)) - (i > 1)), G_BEND(p), min(1, max(0, G_PITCH(p))), hind=i % 2 == 1)
         L = [leg(0, t - .42), leg(1, t), leg(2, t - .49), leg(3, t - .07)]
         q = compose(bp, L[:2], L[2:], colours, sock_len, zone - round(air) - 1, size=size)
         h, k = at(*b.head), at(*b.neck); return Frame(q, (round(h[0]), round(h[1])), (round(k[0]), round(k[1])), 0)

@@ -105,6 +105,9 @@ def compose(body, near, far, colours, sock_len, zone, facing=1, size=(7.2, 3.9))
     if facing:                                                          # soft crease in front of the shoulder
         m = legs[0]; edge = m & ~np.roll(m, -1, 1) & inside & (YY >= zone + 1)
         layer[edge & (YY >= zone + 5)] = darker(front, .90)             # barely there: a dark line down the chest looks like a scratch
+    if facing:                                                          # a lifted paw stays readable in front of a chest of the same colour
+        m, (fx, fy) = legs[0], near[0].foot
+        if fy < H - 6: layer[m & ~nd.binary_erosion(m) & inside & (np.hypot(XX - fx, YY - fy) < 6.5)] = darker(front, .80)
     if dots is not None:
         for m, leg in zip(legs, near): freckles(layer, m & (YY >= zone), leg, dots, XX, YY)
     if facing:                                                          # crossing legs stay two legs

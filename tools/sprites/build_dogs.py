@@ -33,7 +33,7 @@ def config(dog):
     return dict(name=d['name'], order=d['order'], clean=o['clean'], meta=meta, eyes={n: tuple(map(tuple, info[n]['eyes'])) for n in ('idle', 'sit', 'walk')},
                 mouth=tuple(info['idle']['mouth']), sitmouth=tuple(info['sit']['mouth']), legs=legs, fore=fore, chest=fore[0], bulge=2.4, breast=(9.6, 10.5), walk=(yc + sy, hind + sx, front + sx, hy + sy, by('walk', cut)),
                 fur=box('walk', o['fur']), walktail=tail['walk'], idletail=tail['idle'][0], tailblob=(*by('blink', (0, 46)), 11), sittail=by('sit', (-2, 46)), happytail=(*by('happy', (4, 50)), 9),
-                reach=6 if dog == 'corgi' else 7, size=(7.2, 4.1) if dog != 'dalmatian' else (6.8, 3.6), sock=4 if dog == 'corgi' else 5, gallop=8 if dog == 'corgi' else 11, tails=tail)
+                reach=6 if dog == 'corgi' else 7, size=(7.2, 4.1) if dog != 'dalmatian' else (6.8, 3.6), sock=4 if dog == 'corgi' else 5, gallop=9 if dog == 'corgi' else 11, fold=.5 if dog == 'corgi' else .85, tails=tail)
 
 
 class Dog(C.Cat):
