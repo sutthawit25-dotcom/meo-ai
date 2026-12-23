@@ -6,11 +6,17 @@ import type { PetView, UserAction, Vec } from '@shared/pet';
 import { PetCare } from '@services/pet/care';
 import { PetBrain } from '@services/pet/brain';
 import { clampTo, contains, distanceTo, footArea } from '@services/pet/roam';
-import { footFromGrab, groundSpeed, noticeArea, windowGeometry } from '@services/pet/windowGeometry';
+import { footFromGrab, groundSpeed, coreArea, noticeArea, windowGeometry } from '@services/pet/windowGeometry';
+import { now } from './clock';
 import type { SettingsStore } from './settingsStore';
 
 const IDLE_TICK_MS = 100;
-const CURSOR_POLL_MS = 40;
+/** The cursor is looked at often while it is close to the cat, and seldom while it is far away. */
+const CURSOR_NEAR_MS = 15;
+const CURSOR_FAR_MS = 60;
+const NEAR = 160;
+/** Suspended, but someone is moving the mouse: the computer is clearly in use again. */
+const WAKE_CHECK_MS = 1000;
 /** How long the cat waits after the hand last moved beside it, and at most while its menu is open. */
 const NOTICE_MS = 2000;
 const MENU_MS = 15_000;
@@ -21,7 +27,7 @@ const HOP_CHANCE = 0.12;
 export class PetController {
   readonly brain: PetBrain;
   private readonly care: PetCare;
-  private careSavedAt = Date.now();
+  private careSavedAt = now();
   private tickTimer: NodeJS.Timeout | null = null;
   private cursorTimer: NodeJS.Timeout | null = null;
   /** null: unknown, so the next request always reaches the window. */
@@ -31,14 +37,17 @@ export class PetController {
   /** Out of the way while something fills the screen. */
   private aside = false;
   private updateNote: UpdateNote | null = null;
+  private wakeTimer: NodeJS.Timeout | null = null;
   private cursorInside = false;
+  /** The cursor is on the middle of the cat, which needs no answer from the overlay. */
+  private onCore = false;
   private cursor: Vec = { x: 0, y: 0 };
   private layoutKey = '';
   private boundsKey = '';
 
   constructor(private readonly win: BrowserWindow, private manifest: CharacterManifest, private readonly settings: SettingsStore) {
     const start = this.restorePosition();
-    this.care = new PetCare(settings.get().care, manifest.id, Date.now());
+    this.care = new PetCare(settings.get().care, manifest.id, now());
     this.brain = new PetBrain(start, {
       area: (from) => this.roamArea(from),
       speed: (animation) => groundSpeed(this.manifest, animation, this.settings.get().scale),
@@ -46,14 +55,14 @@ export class PetController {
       canSpeak: () => this.settings.get().speech,
       name: () => this.name(),
       owner: () => this.ownerNearby(),
-      need: () => this.care.need(Date.now()),
+      need: () => this.care.need(now()),
       weigh: (activity) => this.care.weigh(activity),
-    }, Date.now(), (view) => this.send(IPC.view, view));
-    if (settings.get().paused) this.brain.setPaused(true, Date.now());
+    }, now(), (view) => this.send(IPC.view, view));
+    if (settings.get().paused) this.brain.setPaused(true, now());
     settings.onChange((next, prev) => {
-      if (next.character === prev.character && next.names[next.character] !== prev.names[prev.character]) this.brain.named(Date.now());
-      if (next.locked && !prev.locked) this.brain.interruptMove(Date.now());
-      if (next.paused !== prev.paused) this.brain.setPaused(next.paused, Date.now());
+      if (next.character === prev.character && next.names[next.character] !== prev.names[prev.character]) this.brain.named(now());
+      if (next.locked && !prev.locked) this.brain.interruptMove(now());
+      if (next.paused !== prev.paused) this.brain.setPaused(next.paused, now());
       if (next.scale !== prev.scale || next.roam !== prev.roam) this.keepOnScreen();
       if (next.clickThrough && !prev.clickThrough) this.setInteractive(false);
       this.applyWindow();
@@ -73,6 +82,7 @@ export class PetController {
 
   dispose(): void {
     this.stopTimers();
+    if (this.wakeTimer) clearInterval(this.wakeTimer);
     for (const event of ['display-added', 'display-removed', 'display-metrics-changed'] as const) {
       screen.off(event as 'display-added', this.onDisplaysChanged);
     }
@@ -96,6 +106,7 @@ export class PetController {
     if (this.shown) {
       this.boundsKey = '';
       this.interactive = null;
+      this.onCore = this.cursorInside = false;
       this.applyWindow();
       this.setInteractive(false);
       this.win.showInactive();
@@ -103,17 +114,48 @@ export class PetController {
     this.updateTimers();
   }
 
-  suspend(): void { this.suspended = true; this.endDrag(); this.updateTimers(); this.savePosition(); }
-  resume(): void { this.suspended = false; this.keepOnScreen(); this.updateTimers(); }
+  suspend(): void {
+    this.suspended = true;
+    this.endDrag();
+    this.updateTimers();
+    this.savePosition();
+    // Windows does not always tell when the computer is unlocked. Without this the cat would stay frozen.
+    if (this.wakeTimer) clearInterval(this.wakeTimer);
+    let last = screen.getCursorScreenPoint();
+    this.wakeTimer = setInterval(() => {
+      const c = screen.getCursorScreenPoint();
+      if (c.x !== last.x || c.y !== last.y) this.resume();
+      last = c;
+    }, WAKE_CHECK_MS);
+  }
+
+  resume(): void {
+    if (this.wakeTimer) clearInterval(this.wakeTimer);
+    this.wakeTimer = null;
+    if (!this.suspended) return;
+    this.suspended = false;
+    this.boundsKey = '';
+    this.interactive = null;
+    this.cursorInside = this.onCore = false;
+    this.keepOnScreen();
+    this.updateTimers();
+    this.onResume();
+  }
+
+  /** Set by the app: brings the window itself back in order. */
+  onResume: () => void = () => undefined;
+
+  /** The overlay should be alive and drawing right now. */
+  get awake(): boolean { return this.shown && !this.suspended; }
 
   /** Driven by the overlay at display rate while moving, and by a slow timer otherwise. */
   tick = (): void => {
     if (this.win.isDestroyed() || this.suspended || !this.shown) return;
     if (this.dragging) this.followCursor();
     else {
-      this.brain.tick(Date.now());
-      this.care.tick(Date.now(), this.brain.view.state === 'SLEEPING', this.brain.view.paused);
-      if (Date.now() - this.careSavedAt > CARE_SAVE_MS) this.saveCare();
+      this.brain.tick(now());
+      this.care.tick(now(), this.brain.view.state === 'SLEEPING', this.brain.view.paused);
+      if (now() - this.careSavedAt > CARE_SAVE_MS) this.saveCare();
       if (this.brain.view.moving) this.send(IPC.travel, this.brain.travelled);
     }
     this.applyWindow();
@@ -127,15 +169,15 @@ export class PetController {
 
   act(action: UserAction): void {
     const before = this.brain.activityId;
-    if (!this.brain.act(action, Date.now())) return;
+    if (!this.brain.act(action, now())) return;
     if (action === 'pet' && before === 'user_pet') return; // one long stroke counts once
-    this.care.did(action, Date.now());
+    this.care.did(action, now());
     this.applyWindow();
   }
 
   feed(food: FoodId): void {
-    if (!this.brain.feed(food, food === favouriteOf(this.manifest.id), this.care.full, Date.now())) return;
-    this.care.fed(food, Date.now());
+    if (!this.brain.feed(food, food === favouriteOf(this.manifest.id), this.care.full, now())) return;
+    this.care.fed(food, now());
     this.saveCare();
     this.applyWindow();
   }
@@ -146,7 +188,7 @@ export class PetController {
   }
 
   /** Lets the cat pass on a message from the app. */
-  announce(text: string, asked = false): void { this.brain.announce(text, asked, Date.now()); }
+  announce(text: string, asked = false): void { this.brain.announce(text, asked, now()); }
 
   name(): string { return this.settings.get().names[this.manifest.id] ?? this.manifest.name; }
 
@@ -156,9 +198,9 @@ export class PetController {
     this.brain.release();
     this.setInteractive(false);
     this.manifest = manifest;
-    this.care.select(manifest.id, Date.now());
+    this.care.select(manifest.id, now());
     this.keepOnScreen();
-    this.brain.greet(Date.now());
+    this.brain.greet(now());
     this.send(IPC.character, null);
   }
 
@@ -166,7 +208,7 @@ export class PetController {
     const c = screen.getCursorScreenPoint();
     const area = this.areaOf(screen.getDisplayNearestPoint(c).workArea);
     const to = clampTo(c, area);
-    if (contains(screen.getDisplayNearestPoint(this.brain.position).bounds, to)) this.brain.call(to, Date.now());
+    if (contains(screen.getDisplayNearestPoint(this.brain.position).bounds, to)) this.brain.call(to, now());
     else {
       this.brain.moveTo(to);
       this.act('poke');
@@ -177,30 +219,32 @@ export class PetController {
   /** The owner cannot find the cat: forget every reason to stay away and stand on the main screen. */
   rescue(): void {
     this.endDrag();
-    this.suspended = this.aside = false;
-    this.settings.set({ visible: true });
+    this.resume();
+    this.aside = false;
+    this.settings.set({ visible: true, clickThrough: false });
     this.resetPosition();
     this.applyVisibility();
   }
 
   resetPosition(): void {
     const { workArea } = screen.getPrimaryDisplay();
-    this.brain.interruptMove(Date.now());
+    this.brain.interruptMove(now());
     this.brain.moveTo(this.defaultPosition(workArea));
     this.applyWindow();
     this.savePosition();
   }
 
   setInteractive(on: boolean): void {
-    const value = on && !this.settings.get().clickThrough;
+    const value = (on || this.onCore) && !this.settings.get().clickThrough;
     if (value === this.interactive || this.win.isDestroyed()) return;
     this.interactive = value;
-    this.win.setIgnoreMouseEvents(!value, { forward: true });
+    // Never with `forward`: that puts MEO in the path of every mouse movement of the whole computer.
+    this.win.setIgnoreMouseEvents(!value);
   }
 
   /** The quick menu opened or closed. It hangs above the cat, so the cat must not carry it away. */
   attend(on: boolean): void {
-    if (on) this.brain.stay(MENU_MS, Date.now(), true);
+    if (on) this.brain.stay(MENU_MS, now(), true);
     else this.brain.release();
     this.applyWindow();
   }
@@ -218,7 +262,7 @@ export class PetController {
     const p = this.brain.position;
     // Dropping is allowed anywhere on a display, not only inside the roaming band.
     this.brain.moveTo(clampTo(p, footArea(screen.getDisplayNearestPoint(p).workArea, this.sprite(), 'full')));
-    this.brain.endDrag(Date.now());
+    this.brain.endDrag(now());
     this.applyWindow();
     this.savePosition();
   }
@@ -229,7 +273,7 @@ export class PetController {
   }
 
   private saveCare(): void {
-    this.careSavedAt = Date.now();
+    this.careSavedAt = now();
     this.settings.set({ care: this.care.dump() });
   }
 
@@ -274,7 +318,7 @@ export class PetController {
 
   private keepOnScreen(): void {
     const p = this.brain.position;
-    this.brain.interruptMove(Date.now());
+    this.brain.interruptMove(now());
     this.brain.moveTo(clampTo(p, this.areaOf(screen.getDisplayNearestPoint(p).workArea, 'full')));
     this.applyWindow();
   }
@@ -314,24 +358,34 @@ export class PetController {
     }
   }
 
-  /**
-   * Forwarded mouse events only arrive when the mouse itself moves. The cat also walks under a resting
-   * cursor, and Linux forwards nothing, so the cursor is checked from here as well.
-   */
+  /** The window lets the mouse through until the cursor is on the cat, so the cursor is followed from here. */
   private readonly pollCursor = (): void => {
-    if (this.win.isDestroyed() || this.dragging || this.settings.get().clickThrough) return;
+    if (this.win.isDestroyed()) return;
+    this.cursorTimer = setTimeout(this.pollCursor, this.lookAtCursor() ? CURSOR_NEAR_MS : CURSOR_FAR_MS);
+  };
+
+  /** Returns whether the cursor is anywhere near. */
+  private lookAtCursor(): boolean {
+    if (this.dragging || this.settings.get().clickThrough) return false;
     const c = screen.getCursorScreenPoint();
     const b = this.win.getBounds();
     const inside = contains(b, c);
     this.notice(c);
     if (inside && !this.cursorInside) this.interactive = null;
+    // Decided right here: on a slow computer the overlay may be too busy drawing to answer before the click.
+    const core = inside && contains(coreArea(this.manifest, this.settings.get().scale, this.brain.position), c);
+    if (core !== this.onCore || (core && !this.interactive)) {
+      this.onCore = core;
+      if (core) this.setInteractive(true);
+    }
     if (inside) this.send(IPC.cursor, { x: c.x - b.x, y: c.y - b.y });
     else if (this.cursorInside) {
       this.send(IPC.cursor, null);
       this.setInteractive(false);
     }
     this.cursorInside = inside;
-  };
+    return contains({ x: b.x - NEAR, y: b.y - NEAR, width: b.width + NEAR * 2, height: b.height + NEAR * 2 }, c);
+  }
 
   /** A hand moving towards a walking cat makes it stop, so it can be clicked. A resting cursor does not. */
   private notice(c: Vec): void {
@@ -339,19 +393,19 @@ export class PetController {
     this.cursor = c;
     if (still) return;
     const near = noticeArea(this.manifest, this.settings.get().scale, this.brain.position, this.brain.view);
-    if (contains(near, c)) this.brain.stay(NOTICE_MS, Date.now());
+    if (contains(near, c)) this.brain.stay(NOTICE_MS, now());
   }
 
   private updateTimers(): void {
     this.stopTimers();
     if (this.suspended || !this.shown) return;
     this.tickTimer = setInterval(this.tick, IDLE_TICK_MS);
-    this.cursorTimer = setInterval(this.pollCursor, CURSOR_POLL_MS);
+    this.pollCursor();
   }
 
   private stopTimers(): void {
     if (this.tickTimer) clearInterval(this.tickTimer);
-    if (this.cursorTimer) clearInterval(this.cursorTimer);
+    if (this.cursorTimer) clearTimeout(this.cursorTimer);
     this.tickTimer = this.cursorTimer = null;
   }
 

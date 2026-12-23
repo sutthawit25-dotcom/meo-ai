@@ -41,10 +41,12 @@ async function connect(port, pick) {
   }
   throw new Error(`no debugger on ${port}\n${log}`);
 }
+const follow = `globalThis.__t = {}; meo.onView((v) => { __t.v = v; }); meo.onLayout((l) => { __t.l = l; }); meo.init().then((i) => { __t.v ??= i.view; __t.l ??= i.layout; })`;
 let page = await connect(9333, (t) => t.type === 'page' && t.url.includes('pet'));
+await zz(2500); await page(follow);
 const main = await connect(9334, () => true);
 await zz(4000);
-const info = async () => JSON.parse((await page(`meo.init().then((i) => JSON.stringify({ v: i.view, l: { foot: i.layout.foot, scale: i.layout.scale }, x: screenX, y: screenY }))`)) ?? 'null');
+const info = async () => JSON.parse((await page(`JSON.stringify({ v: __t.v, l: { foot: __t.l.foot, scale: __t.l.scale }, x: screenX, y: screenY })`)) ?? 'null');
 const spot = (i, up = 22) => [Math.round(i.x + i.l.foot.x), Math.round(i.y + i.l.foot.y - up * i.l.scale)];
 const open = () => page(`document.querySelectorAll('button').length > 0`);
 const park = async () => { await mouse('to 40 40'); await zz(300); };
@@ -83,6 +85,6 @@ await power('resume'); await zz(1000);
 { let ok = 0; for (let k = 0; k < 4; k++) { await close(); if (await pressMenu(100)) ok++; } say(`after waking up normally: ${ok}/4`); }
 // the drawing side hangs for good
 await close(); page(`while (true) {}`); await zz(1000);
-{ let back = false; for (let k = 0; k < 30 && !back; k++) { await mouse(`to ${300 + (k % 2) * 60} 300`); await zz(1000); try { const t = (await (await fetch('http://127.0.0.1:9333/json')).json()).find((q) => q.type === 'page' && q.url.includes('pet')); if (t) { page = await Promise.race([connect(9333, (q) => q.type === 'page' && q.url.includes('pet')), zz(3000).then(() => null)]) ?? page; back = (await Promise.race([page('1 + 1'), zz(1500)])) === 2; } } catch { /* still down */ } if (back) { say(`frozen drawing recovers after about ${k + 1} s`); } } if (!back) say('frozen drawing: never recovers'); else { await zz(2500); say(`click after recovering: ${await pressMenu(100) ? 'works' : 'FAILS'}`); } }
+{ let back = false; for (let k = 0; k < 30 && !back; k++) { await mouse(`to ${300 + (k % 2) * 60} 300`); await zz(1000); try { const t = (await (await fetch('http://127.0.0.1:9333/json')).json()).find((q) => q.type === 'page' && q.url.includes('pet')); if (t) { page = await Promise.race([connect(9333, (q) => q.type === 'page' && q.url.includes('pet')), zz(3000).then(() => null)]) ?? page; back = (await Promise.race([page('1 + 1'), zz(1500)])) === 2; } } catch { /* still down */ } if (back) { say(`frozen drawing recovers after about ${k + 1} s`); } } if (!back) say('frozen drawing: never recovers'); else { await zz(2500); await page(follow); await zz(500); say(`click after recovering: ${await pressMenu(100) ? 'works' : 'FAILS'}`); } }
 say(`app log: ${log.split('\n').filter((l) => /\[(overlay|desktop|character)\]/.test(l)).slice(0, 5).join(' | ') || 'clean'}`);
 app.kill(); ps.kill(); process.exit(0);

@@ -8,9 +8,9 @@ import { CharacterSheets } from './characterSheets';
 import { FxLayer } from './fxLayer';
 import { SoftBody } from './softBody';
 
-const HIT_RADIUS = 2;
+const HIT_RADIUS = 5;
 /** A walking cat is harder to hit, so more of what surrounds it counts. */
-const HIT_RADIUS_MOVING = 6;
+const HIT_RADIUS_MOVING = 9;
 /** It stays easy to hit for a moment after stopping: the hand is still on its way to where the cat was. */
 const SETTLE_MS = 2000;
 const MIN_SLEEP_MS = 12;
@@ -125,7 +125,9 @@ export class PetStage {
       const { visible, pivot, position, scale } = this.outfit[slot];
       if (visible && this.sheets.worn(this.worn[slot], (px - origin.x - position.x) * scale.x + pivot.x, py - origin.y - position.y + pivot.y, radius)) return slot === 'head' ? 'head' : 'body';
     }
-    if (!this.sheets.solid(animation, frame, px, py, radius)) return null;
+    // The middle always counts: the window already takes the mouse there, see coreArea().
+    const core = Math.abs(dx) <= 13 && py <= origin.y && origin.y - py <= 40;
+    if (!core && !this.sheets.solid(animation, frame, px, py, radius)) return null;
     const [, neckY] = animations[animation]!.anchors[frame]!.neck;
     return py < neckY ? 'head' : 'body';
   }

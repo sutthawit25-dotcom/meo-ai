@@ -11,9 +11,12 @@ import { PetTray } from './tray';
 import { DesktopWatcher } from './fullscreen';
 import { setAutostart } from './autostart';
 import { Updater } from './updater';
+import { Watchdog } from './watchdog';
 
 const assetsRoot = app.isPackaged ? join(process.resourcesPath, 'assets') : join(app.getAppPath(), 'assets');
 const MAX_CRASH_RELOADS = 3;
+/** After that many crashes in a row there is a pause before trying again, but never an end to trying. */
+const CRASH_PAUSE_MS = 60_000;
 
 async function main(settings: SettingsStore): Promise<void> {
   const characters = listCharacters(assetsRoot);
@@ -84,8 +87,20 @@ async function main(settings: SettingsStore): Promise<void> {
 
   win.webContents.on('render-process-gone', (_event, details) => {
     console.error('[overlay] renderer gone:', details.reason);
-    if (details.reason !== 'clean-exit' && ++crashes <= MAX_CRASH_RELOADS) void loadPage(win, 'pet');
+    if (details.reason === 'clean-exit') return;
+    const reload = (): void => { if (!win.isDestroyed()) void loadPage(win, 'pet').catch((error: unknown) => console.error('[overlay]', error)); };
+    if (++crashes <= MAX_CRASH_RELOADS) reload();
+    else setTimeout(() => { crashes = 0; reload(); }, CRASH_PAUSE_MS);
   });
+
+  const watchdog = new Watchdog(win, () => controller.awake, () => {
+    console.error('[overlay] stopped drawing, starting it again');
+    win.webContents.forcefullyCrashRenderer(); // a hanging page cannot simply be reloaded; see render-process-gone
+  });
+  controller.onResume = () => {
+    keepOnTop(win, settings.get().alwaysOnTop);
+    win.webContents.invalidate();
+  };
 
   powerMonitor.on('suspend', () => controller.suspend());
   powerMonitor.on('lock-screen', () => controller.suspend());
@@ -96,6 +111,7 @@ async function main(settings: SettingsStore): Promise<void> {
     rescue(); // opened again because it was nowhere to be seen
   });
   app.on('before-quit', () => {
+    watchdog.dispose();
     desktop.dispose();
     updater.dispose();
     controller.dispose();

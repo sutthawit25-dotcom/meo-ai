@@ -27,7 +27,7 @@ export function createPetWindow(alwaysOnTop: boolean): BrowserWindow {
     },
   });
   keepOnTop(win, alwaysOnTop);
-  win.setIgnoreMouseEvents(true, { forward: true });
+  win.setIgnoreMouseEvents(true);
   win.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: false });
   win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
   win.webContents.on('will-navigate', (event) => event.preventDefault());

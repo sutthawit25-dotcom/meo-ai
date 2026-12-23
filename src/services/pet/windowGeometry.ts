@@ -49,3 +49,10 @@ export function noticeArea(m: CharacterManifest, scale: number, p: { x: number; 
   const height = m.origin.y * scale;
   return { x: p.x - half, y: p.y - height, width: half * 2, height: height + REACH };
 }
+
+/** The middle of the body, in sprite pixels. Every pose covers it, so a click there is always meant for the cat. */
+const CORE = { halfWidth: 13, height: 40 };
+export function coreArea(m: CharacterManifest, scale: number, p: { x: number; y: number }) {
+  const height = Math.min(CORE.height, m.origin.y) * scale;
+  return { x: p.x - CORE.halfWidth * scale, y: p.y - height, width: CORE.halfWidth * 2 * scale, height };
+}

@@ -11,13 +11,14 @@ jobs:
         with: { fetch-depth: 0 }
       - uses: actions/setup-node@v4
         with: { node-version: 22, cache: npm }
-      - run: npm ci
+      - run: npm ci && node node_modules/electron/install.js
+        shell: bash
       - run: npx electron-vite build
       - name: Previous version for comparison
         shell: bash
         run: |
           git worktree add ../before "$(cat tests/windows/compare-with)"
-          cd ../before && npm ci && npx electron-vite build
+          cd ../before && npm ci && node node_modules/electron/install.js && npx electron-vite build
       - run: node tests/windows/clicks.mjs ../before before
         continue-on-error: true
         timeout-minutes: 12

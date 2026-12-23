@@ -85,7 +85,11 @@ export function usePointer({ api, stage, host, onMenu }: Options): void {
     window.addEventListener('pointerup', up);
     window.addEventListener('pointercancel', cancel);
     window.addEventListener('contextmenu', context);
-    const offCursor = api.onCursor((p) => { if (p) updateHover(p.x, p.y); });
+    window.addEventListener('lostpointercapture', cancel);
+    const offCursor = api.onCursor((p) => {
+      if (p) updateHover(p.x, p.y);
+      else if (press && !press.dragging) press = null; // left without ever letting go, as far as we were told
+    });
     return () => {
       release(false);
       window.removeEventListener('pointerdown', down);
@@ -93,6 +97,7 @@ export function usePointer({ api, stage, host, onMenu }: Options): void {
       window.removeEventListener('pointerup', up);
       window.removeEventListener('pointercancel', cancel);
       window.removeEventListener('contextmenu', context);
+      window.removeEventListener('lostpointercapture', cancel);
       offCursor();
     };
   }, [api, stage, host, onMenu]);
