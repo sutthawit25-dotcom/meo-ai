@@ -71,6 +71,17 @@ def freckles(px, m, leg, colour, XX, YY):
         px[m & (np.hypot(XX - hx - (fx - hx) * u - off, YY - hy - (fy - hy) * u) <= r)] = colour
 
 
+def tucked(torso, leg, m, XX, YY):
+    """The breast slopes back to wherever the foreleg is right now, so nothing hangs out in front when the leg swings back."""
+    (hx, hy), (fx, _) = leg.hip, leg.foot; dx = min(6.0, max(-9.0, fx - hx))
+    head = np.nonzero((torso & (XX > hx + 9) & (XX < hx + 13)).any(1))[0]; chin = max(head[-1] if len(head) else 0, hy - 9)      # the head stays whole
+    u = np.clip((YY - chin - 3) / 9, 0, 1); u = u * u * (3 - 2 * u)
+    return torso & ~((YY > chin) & (XX > hx + 7.0 - u * (4.4 - .45 * dx)) & ~m)
+
+
+SHOULDER = .72      # the foreleg is slimmer at the top than the thigh
+
+
 def compose(body, near, far, colours, sock_len, zone, facing=1, size=(7.2, 3.9)):
     """body: torso without legs and without belly outline.  near/far: [Leg] with the foreleg first.
     colours: thigh, sock, far thigh, far sock, then optionally the forelegs (near, far) and the colour of spots.
@@ -80,11 +91,12 @@ def compose(body, near, far, colours, sock_len, zone, facing=1, size=(7.2, 3.9))
     farfront = colours[5] if len(colours) > 5 and facing else fthigh; dots = colours[6] if len(colours) > 6 and facing else None
     out = np.zeros_like(body)
     for leg in far:
-        m = shape(XX, YY, leg, (size[0] - 1.6, size[1] - .2), facing)
+        m = shape(XX, YY, leg, ((size[0] - 1.6) * (SHOULDER if facing and not leg.hind else 1), size[1] - .2), facing)
         paint(out, m, leg, fthigh if leg.hind else farfront, fsock, XX, YY, sock_len, facing)
         if dots is not None: freckles(out, m, leg, darker(dots, .9), XX, YY)
         out[m & ~nd.binary_erosion(m)] = INK
-    torso = body[..., 3] > 0; legs = [shape(XX, YY, l, size, facing) for l in near]
+    torso = body[..., 3] > 0; legs = [shape(XX, YY, l, (size[0] * SHOULDER, size[1]) if facing and not l.hind else size, facing) for l in near]
+    if facing: torso = tucked(torso, near[0], legs[0], XX, YY)
     union = torso.copy()
     for m in legs: union |= m
     soft = nd.binary_closing(np.pad(union, 6), DISK)[6:-6, 6:-6]
@@ -103,8 +115,7 @@ def compose(body, near, far, colours, sock_len, zone, facing=1, size=(7.2, 3.9))
     for m, leg, top in zip(legs, near, (front, thigh)):
         paint(layer, m & (fill | (YY > leg.foot[1] - sock_len - 1)), leg, top, sock, XX, YY, sock_len, facing)
     if facing:                                                          # soft crease in front of the shoulder
-        m = legs[0]; edge = m & ~np.roll(m, -1, 1) & inside & (YY >= zone + 1)
-        layer[edge & (YY >= zone + 5)] = darker(front, .90)             # barely there: a dark line down the chest looks like a scratch
+        m = legs[0]; edge = m & ~np.roll(m, -1, 1) & inside & (YY >= zone + 7); layer[edge] = darker(front, .90)
     if facing:                                                          # a lifted paw stays readable in front of a chest of the same colour
         m, (fx, fy) = legs[0], near[0].foot
         if fy < H - 6: layer[m & ~nd.binary_erosion(m) & inside & (np.hypot(XX - fx, YY - fy) < 6.5)] = darker(front, .80)
@@ -113,6 +124,11 @@ def compose(body, near, far, colours, sock_len, zone, facing=1, size=(7.2, 3.9))
     if facing:                                                          # crossing legs stay two legs
         cross = legs[0] & ~nd.binary_erosion(legs[0]) & nd.binary_dilation(legs[1]) & (YY >= zone + 7)
         layer[cross] = INK
-    layer[union & ~inside & ((YY >= zone) | ~torso)] = INK
+    if front is not thigh and facing and dots is None:                  # the pale breast runs over the shoulder into the leg, without a band of fur between
+        hx, hy = near[0].hip; over = torso & (XX > hx - 5) & (YY > hy - 6) & inside & (layer[..., :3].astype(int).sum(-1) < np.array(front[:3], int).sum() * .93)
+        layer[over & (XX > hx - 5 + np.maximum(0, hy - YY))] = front
+    layer[union & ~inside & ((YY >= zone) | ~torso | (facing > 0) & (YY > near[0].hip[1] - 10) & (XX > near[0].hip[0]))] = INK
+    if facing:                                                          # a far leg almost hidden by the near one would only thicken the outline
+        seen = (out[..., 3] > 0) & ~union; clear = nd.binary_dilation(nd.binary_opening(seen, np.ones((3, 3))), np.ones((3, 3))) & seen; out[seen & ~clear & (YY < min(l.foot[1] for l in far) - 3)] = 0      # paws always stay
     out[union] = layer[union]
     return out

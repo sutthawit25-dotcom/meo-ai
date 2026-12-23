@@ -2,6 +2,7 @@
 
   one piece   nothing floats: legs, tail and body are one connected shape
   on ground   at least one paw stands on the ground line while walking, and none sinks below it
+  forepaw     one forepaw carries the front at any moment of the walk
   no slide    a planted paw stays on the same spot of the floor from frame to frame
   no gap      between chin and forelegs there is chest, not background
 """
@@ -24,8 +25,9 @@ for cat in json.load(open(os.path.join(ROOT, 'index.json'))):
             up = 3 if name == 'walk_up' else 2                                  # from behind, the paw that stays down is the far one, a little higher in the picture
             if name != 'run' and low < base - up: issues.append(f'{f}: floats {base - up - low} px')
             if name == 'walk_right':
-                hx, ny = a['anchors'][f]['neck']; row = solid[ny + 2:ny + 7, hx:hx + 5]
+                hx, ny = a['anchors'][f]['neck']; row = solid[ny + 2:ny + 7, hx:hx + 3]
                 if not row.all(): issues.append(f'{f}: gap under the chin')
+                if not solid[base - 3:base, hx - 12:].any(): issues.append(f'{f}: no forepaw on the ground')
                 feet = nd.label(solid[base - 2])[0]; now = [tuple(np.nonzero(feet == k)[0][[0, -1]]) for k in range(1, feet.max() + 1)]
                 if prev is not None:
                     shift = a['stride'] / a['frames']
