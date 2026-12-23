@@ -12,9 +12,11 @@ const say = (line) => { console.log(line); appendFileSync('windows-update.txt', 
 const ok = (what, good, more = '') => { if (!good) bad++; say(`${good ? 'PASS' : 'FAIL'} ${what} ${more}`); };
 const ps = (command) => execFileSync('powershell', ['-NoProfile', '-Command', command], { encoding: 'utf8' }).trim();
 
-const home = join(process.env.LOCALAPPDATA, 'Programs', 'meo-ai');
-const data = join(process.env.APPDATA, 'meo-ai');
-const exe = join(home, 'MEO AI.exe');
+const data = join(process.env.APPDATA, 'MEO AI');
+execFileSync(oldSetup, ['/S']); await zz(4000);
+/** Where Windows says the app was installed. */
+const home = ps(`$k = Get-ItemProperty 'HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\*' | Where-Object { $_.DisplayName -like 'MEO AI*' }; ($k.UninstallString -split '"')[1] | Split-Path`);
+const exe = join(home, 'MEO AI.exe'); say(`installed in ${home}`);
 const version = () => { try { return ps(`(Get-Item '${exe}').VersionInfo.ProductVersion`); } catch { return ''; } };
 const running = () => Number(ps(`@(Get-Process 'MEO AI' -ErrorAction SilentlyContinue).Count`));
 const stop = async () => { ps(`Stop-Process -Name 'MEO AI' -Force -ErrorAction SilentlyContinue; exit 0`); await zz(2000); };
@@ -49,8 +51,8 @@ async function open() {
 }
 const look = async (page) => JSON.parse(await page(`meo.init().then((i) => JSON.stringify({ id: i.bundle.manifest.id, name: i.layout.name, hat: i.layout.hat, scale: i.layout.scale, all: i.characters.map((c) => c.id), update: i.layout.update }))`) ?? 'null');
 
-execFileSync(oldSetup, ['/S']); await zz(3000);
 const before = version(); ok('published version installs', before.startsWith('0.9.'), before);
+await open(); say(`settings folder there: ${existsSync(data)}`);
 await stop(); mkdirSync(data, { recursive: true });
 writeFileSync(join(data, 'settings.json'), JSON.stringify({ character: 'siamese', names: { siamese: 'โมจิ' }, hat: 'cap', scale: 3, hideInFullscreen: false }));
 writeFileSync(join(home, 'resources', 'app-update.yml'), 'provider: generic\nurl: http://127.0.0.1:8123/\nupdaterCacheDirName: meo-ai-updater\n');
