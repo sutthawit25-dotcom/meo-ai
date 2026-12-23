@@ -21,7 +21,8 @@ for cat in json.load(open(os.path.join(ROOT, 'index.json'))):
             if len(size) > 1 and size[1] > 2: issues.append(f'{f}: loose piece of {int(size[1])} px')
             low = np.nonzero(solid.any(1))[0].max()
             if low > base: issues.append(f'{f}: paw {low - base} px below the ground')
-            if name != 'run' and low < base - 2: issues.append(f'{f}: floats {base - 2 - low} px')
+            up = 3 if name == 'walk_up' else 2                                  # from behind, the paw that stays down is the far one, a little higher in the picture
+            if name != 'run' and low < base - up: issues.append(f'{f}: floats {base - up - low} px')
             if name == 'walk_right':
                 hx, ny = a['anchors'][f]['neck']; row = solid[ny + 2:ny + 7, hx:hx + 5]
                 if not row.all(): issues.append(f'{f}: gap under the chin')

@@ -172,6 +172,7 @@ def rig(name, bob=0.0, sway=0.0, tilt=0.0, tail=0.0, curl=0.0, squash=0.0, lean=
         solid = t[..., 3] > 0
         n4 = sum(np.roll(solid, k, a).astype(int) for k, a in ((1, 0), (-1, 0), (1, 1), (-1, 1)))
         t[~solid & (n4 >= 3)] = INK
+        solid = t[..., 3] > 0; t[solid & (nd.convolve(solid.astype(int), np.ones((3, 3), int), mode='constant') <= 4) & (d > 6)] = 0      # spikes
         hole = out[..., 3] == 0; out[hole] = t[hole]
         # where the swinging tail opens a slit against the body, the outline closes it
         full = out[..., 3] > 0; shut = nd.binary_closing(np.pad(full, 4), np.ones((2, 3)))[4:-4, 4:-4]
@@ -287,8 +288,8 @@ def side_run(name, body, hips, colours, sock_len, zone, size, n=24, reach=11, **
     return loop(n, frame)
 
 
-def front_walk(name, src, tail_layer, colours, sock_len, cut, half, n=24, back=False):
-    """Toward or away from the viewer. src: sitting pose without its lower body (rows >= cut removed)."""
+def front_walk(name, src, tail_layer, colours, sock_len, cut, half, n=24):
+    """Toward the viewer. src: sitting pose without its lower body (rows >= cut removed)."""
     base = pose(name); g = BASE - 3
     def frame(t):
         roll = .8 * sin(t); k = int(np.floor(-0.55 * float(np.cos(2 * TAU * t)) + .5))
@@ -297,9 +298,20 @@ def front_walk(name, src, tail_layer, colours, sock_len, cut, half, n=24, back=F
         near = [Leg((CX + s * (half - 6) + roll * .4, cut - 5 + k), (CX + s * (half - 7) + roll * .3, g - foot(ph))) for s, ph in ((-1, .5), (1, 0.0))]
         far = [Leg((CX + s * (half - 3), cut - 4 + k), (CX + s * (half - 1), g - 2 - foot(ph))) for s, ph in ((-1, .75), (1, .25))]
         q = compose(bp, near, far, colours, sock_len, cut - 5, facing=0, size=(6.6, 4.3)); tl = tail_layer(t)
-        if back: m = tl[..., 3] > 0; q[m] = tl[m]
-        else: m = q[..., 3] == 0; q[m] = tl[m]
+        m = q[..., 3] == 0; q[m] = tl[m]
         return Frame(q, b.head, b.neck, 0)
+    return loop(n, frame)
+
+
+def back_walk(ox=0, oy=0, n=24):
+    """Walking away, for artwork laid out like MEO's 'back' pose. (ox, oy): where that layout starts inside the key pose.
+    Paws are picked up as a whole, so they keep their shape; the tail is carried up and only sways."""
+    base = pose('back'); at = lambda x0, y0, x1, y1: (x0 + ox + base.o[0], y0 + oy + base.o[1], x1 + ox + base.o[0], y1 + oy + base.o[1])
+    def frame(t):
+        up = lambda ph: int(round(.55 * max(0.0, LIFT(step(t + ph))))); f = base
+        if up(.5): f = f.shift(0, -up(.5), at(8, 42, 20, 49))
+        if up(0): f = f.shift(0, -up(0), at(20, 42, 31, 53))
+        return rig('back', src=f.px, bob=.6 * sin(2 * t), sway=.7 * sin(t), tilt=.010 * sin(t, .1), tail=4 * sin(t), curl=7 * sin(t, -.16), tip=6 * sin(t, -.3))
     return loop(n, frame)
 
 
@@ -394,11 +406,7 @@ def build():
     A['walk_left']['blink'] = dict(half='walk_left_half', closed='walk_left_closed')
     blinking('walk_down', front_frames, 27, 'idle', stride=17, facing='none')
 
-    def back(t):
-        l, r = max(0, sin(t)), max(0, sin(t, .5))
-        return rig('back', bob=1.1 * sin(2 * t), sway=1.0 * sin(t), tilt=0.02 * sin(t, .1), tail=8 * sin(t), curl=22 * sin(t, -.2),
-                   blobs=[(13, 45, 6, 0, -2.6 * l), (26, 48, 6, 0, -1.2 * r)])
-    add('walk_up', loop(24, back), 27, stride=17, facing='none')
+    add('walk_up', back_walk(), 27, stride=17, facing='none')
     add('run', run_frames(), 42, stride=84)
 
     import moves

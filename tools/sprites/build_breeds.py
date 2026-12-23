@@ -114,7 +114,7 @@ class Cat:
         for n, eyes in self.c['eyes'].items(): open_eyes(B.KEY[n], eyes, self.c.get('stamp', False))
         box, extra = self.c['walktail']; B.TAILS['walk'] = box; B.TAIL_EXTRA['walk'] = extra
         if 'idletail' in self.c: B.TAILS['idle'] = self.c['idletail']
-        self.make_back(); self.make_meo_poses()
+        self.make_meo_poses()
 
     def face(self, name, lids=None, mouth=None):
         k = B.KEY[name].copy()
@@ -125,28 +125,6 @@ class Cat:
     def place(self, name, k):
         old = B.KEY[name]; B.KEY[name] = k; f = pose(name); B.KEY[name] = old
         return f.px
-
-    def make_back(self):
-        """Back view: the sitting silhouette covered with fur from the cat's own back."""
-        s = B.KEY['sit'].copy(); x0, y0, x1, y1 = self.c['fur']; patch = B.KEY['walk'][y0:y1, x0:x1]
-        solid = s[..., 3] > 0; h, w = solid.shape
-        inner = solid.copy()
-        for _ in range(2): inner &= np.roll(inner, 1, 0) & np.roll(inner, -1, 0) & np.roll(inner, 1, 1) & np.roll(inner, -1, 1)
-        dark = s[..., :3].astype(int).sum(-1) < 230
-        ph, pw = patch.shape[:2]; cx = self.c['meta']['sit'][0]
-        fallback = around(B.KEY['walk'], (x0 + x1) // 2, (y0 + y1) // 2, 1, 1)
-        for y in range(h):
-            for x in range(w):
-                if not solid[y, x] or (dark[y, x] and not inner[y, x]): continue
-                d = abs(x - cx) % (2 * pw); d = d if d < pw else 2 * pw - 1 - d; e = (y + d // 5) % ph
-                c = patch[e, d]
-                s[y, x] = c if c[3] and c[:3].astype(int).sum() > 200 else fallback
-        ears = self.c['meta']['sit'][1][1] + 2
-        if self.id == 'siamese':                                       # dark ears belong to the breed
-            m = inner[:ears] & solid[:ears]; s[:ears][m] = rgb(112, 80, 72)
-        ny = self.c['meta']['sit'][2][1] + 1                            # shoulder line
-        for x in range(cx - 9, cx + 10): s[ny + int(((x - cx) / 7) ** 2 * -1), x] = (s[ny, x] * np.array([.72, .7, .72, 1])).astype('uint8')
-        B.KEY['back'] = s; B.META['back'] = B.META['sit']
 
     # ------------------------------------------------------------ walking
     def side(self, lids=None):
@@ -167,15 +145,13 @@ class Cat:
         for a, b, c, d in ((x0, y0, x1, y1), *extra): m[max(0, b):d, max(0, a):c] = True
         t = np.where(m[..., None], k, 0).astype('uint8'); ys, xs = np.nonzero(t[..., 3]); return t[ys.min():ys.max() + 1, xs.min():xs.max() + 1]
 
-    def front(self, lids=None, back=False):
-        name = 'back' if back else 'sit'; base = pose(name); src = base.px.copy() if back else self.face('sit', lids)
-        neck, cut, half = base.neck[1], BASE - 9, 13
+    def front(self, lids=None):
+        base = pose('sit'); src = self.face('sit', lids); neck, cut, half = base.neck[1], BASE - 9, 13
         src[cut:] = 0; yy = slice(neck + 3, cut); src[yy, :CX - half] = 0; src[yy, CX + half + 1:] = 0
         for y in range(neck + 3, cut):
             xs = np.nonzero(src[y, :, 3])[0]
             if len(xs): src[y, xs[0]] = src[y, xs[-1]] = INK
-        tail = B.hanging_tail(self.tail_sprite()[:, ::-1], CX + 5, cut + 1 if back else cut - 6, 6, 14)
-        return B.front_walk(name, src, tail, c_(self), self.c.get('sock', 5), cut, half, back=back)
+        return B.front_walk('sit', src, B.hanging_tail(self.tail_sprite()[:, ::-1], CX + 5, cut - 6, 6, 14), c_(self), self.c.get('sock', 5), cut, half)
 
     # ------------------------------------------------------------ everything
     def build(self):
@@ -191,7 +167,7 @@ class Cat:
         for s in ('', '_half', '_closed'): A['walk_left' + s] = {**A['walk_right' + s], 'frames': mirror(A['walk_right' + s]['frames']), 'facing': 'left'}
         A['walk_left']['blink'] = dict(half='walk_left_half', closed='walk_left_closed')
         blinking('walk_down', self.front, 27, stride=17, facing='none')
-        add('walk_up', self.front(back=True), 27, stride=17, facing='none')
+        add('walk_up', B.back_walk(3, self.back_up), 27, stride=17, facing='none')
         add('run', self.run(), 42, stride=84)
 
         bowl = np.array(Image.open(os.path.join(B.HERE, 'keyposes', 'eating.png')).convert('RGBA'))[31:, :32]; bowl[:5][(bowl[:5, :, 0].astype(int) - bowl[:5, :, 1]) > 70] = rgb(132, 84, 56); bowl[:4][bowl[:4, :, :3].astype(int).sum(-1) > 560] = 0
@@ -280,13 +256,28 @@ class Cat:
         else: p[edge & ((u < .16) | (u > .84))] = INK
         hx, hy = B.META['blink'][1]; return p[:, ::-1], (w - 1 - mx, my), (w - 1 - hx, hy)
 
-    def like_meo(self, name, art, centre, mouth, dark, over, chin, drop=lambda h, w: np.zeros((h, w), bool)):
+    def head_from_behind(self, back):
+        """The outline of this cat's head without a face: fur as on the back of MEO's head, ears seen from behind."""
+        p, _, top = self.turned_head(False); (_, (lx, ly), (rx, _)) = self.JAW[self.id]; h, w = p.shape[:2]; lx, rx = w - 1 - rx, w - 1 - lx
+        on = p[..., 3] > 0; lum = p[..., :3].astype(int).sum(-1); core = nd.binary_erosion(on, np.ones((3, 3)), iterations=2); keep = on & (lum < 330) & ~core
+        fur = self.recolour(back); coat = near = fur[20, 20]; out = p.copy(); ear = self.c['legs'][3] if self.id == 'siamese' else darker(self.c['legs'][0], .9)
+        point = nd.binary_opening((lum > 200) & (lum < 420) & on, np.ones((2, 2))) if self.id == 'siamese' else np.zeros(on.shape, bool)
+        for y, x in zip(*np.nonzero(on & ~keep)):
+            r, g_, b_ = p[y, x, :3].astype(int); pink = r > g_ + 45 and b_ > g_ - 12
+            if y < top[1] + 1 or (y < 16 and (pink or point[y, x])): out[y, x] = ear; continue
+            X = int(round(4 + (x - lx) / (rx - lx) * 31)); Y = 30 - (ly - y); Y = Y if Y < 22 else 43 - Y
+            X, Y = min(max(X, 7), 33), min(max(Y, 10), 21); c = back[Y, X]; own_ear = Y < 18 and not 13 < X < 28      # MEO's ears stay out of it
+            out[y, x] = fur[Y, X] if not own_ear and c[3] and c[:3].astype(int).sum() > 130 and int(c[0]) - int(c[1]) < 45 else coat
+        out[on & ~nd.binary_erosion(on) & (out[..., :3].astype(int).sum(-1) > 260)] = INK
+        return out, (int((lx + rx) / 2), ly), top
+
+    def like_meo(self, name, art, centre, mouth, dark, over, chin, drop=lambda h, w: np.zeros((h, w), bool), own_head=None):
         """MEO's pose with this cat's coat and head. mouth: where the mouth belongs; over: parts that lie in front of the head; drop: MEO's own head."""
         TOP = 8; art = np.pad(art, ((TOP, 0), (3, 3), (0, 0))); h, w = art.shape[:2]; y, x = np.mgrid[0:h, 0:w]; y = y - TOP; x = x - 3
         body = self.recolour(art, dark(x, y) if self.id == 'siamese' else None); body[drop(x, y)] = 0
         bare = nd.binary_dilation(np.pad(body[..., 3] == 0, 1, constant_values=True))[1:-1, 1:-1] & (body[..., 3] > 0) & (y > 30); body[bare] = INK
         thin = nd.convolve((body[..., 3] > 0).astype(int), np.ones((3, 3), int), mode='constant') < 4; body[thin] = 0     # specks
-        head, (mx, my), (tx, ty) = self.turned_head(chin); out = body.copy(); dx, dy = mouth[0] - mx, mouth[1] - my
+        head, (mx, my), (tx, ty) = own_head or self.turned_head(chin); out = body.copy(); dx, dy = mouth[0] - mx, mouth[1] - my
         for j, i in zip(*np.nonzero(head[..., 3])):
             Y, X = j + dy + TOP, i + dx + 3
             if 0 <= Y < h and 0 <= X < w: out[Y, X] = head[j, i]
@@ -305,6 +296,11 @@ class Cat:
         e = art('eating'); e[:, :32][31:] = 0                                              # the bowl is drawn last, in front of the head
         points = lambda x, y: (x >= 57) | (x < 54) & (y >= 39 + (x * 7) % 3 // 2 + (x > 44))
         self.eat_up = self.like_meo('eating', e, 33, (16, 32), points, lambda x, y: np.zeros(x.shape, bool), True, drop=lambda x, y: (x < 36) & (y < 31))
+        # walking away: the curve of the back lies in front of the head, the tail starts at the rump
+        b = art('back'); rim = lambda x: np.interp(x, [8, 9, 11, 13, 15, 16, 19, 28, 30, 33, 34, 35, 36, 38, 39], [32, 31, 30, 28, 26, 24, 23, 23, 25, 26, 28, 29, 31, 34, 0])
+        away = lambda x, y: (x >= 8) & (y >= rim(x)); socks = lambda x, y: (x >= 40) | (y >= 43 + (x * 7) % 3 // 2) & (x > 10) & (x < 30) & ((x > 20) | (y > 42))
+        self.back_up = self.like_meo('back', b, 22, (20, 30), socks, away, False, drop=lambda x, y: ~away(x, y), own_head=self.head_from_behind(b))
+        B.TAILS['back'] = (42, 26 + self.back_up, 63, 46 + self.back_up, (41, 42 + self.back_up))
         self.bowl = (pose('eating').o[0] + 3, pose('eating').o[1] + 31 + self.eat_up)
 
     def grab(self):
