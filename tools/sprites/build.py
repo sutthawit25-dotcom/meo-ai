@@ -76,6 +76,10 @@ def retouch(P):
     t[0:13, 34:47][m] = ear[m]
     t[0:7, 46:] = 0
     P['dragged'][:11, 54:] = 0
+    k = P['sad']; blue = (k[..., 3] > 0) & (k[..., 2].astype(int) > k[..., 0].astype(int) + 12)        # cats do not cry
+    for y, x in zip(*np.nonzero(blue)):
+        near = [tuple(k[j, i]) for j in range(y - 3, y + 4) for i in range(x - 3, x + 4) if 0 <= j < k.shape[0] and 0 <= i < k.shape[1] and k[j, i, 3] and not blue[j, i] and k[j, i, :3].astype(int).sum() > 300]
+        if near: k[y, x] = max(set(near), key=near.count)
 
 
 KEY = {}
@@ -125,15 +129,16 @@ TAILS = {
 TAIL_EXTRA = {}   # more boxes for tails that do not fit in one
 
 
-def rig(name, bob=0.0, sway=0.0, tilt=0.0, tail=0.0, curl=0.0, squash=0.0, lean=0.0, lift=0.0, blobs=(), src=None, extra=None):
+def rig(name, bob=0.0, sway=0.0, tilt=0.0, tail=0.0, curl=0.0, squash=0.0, lean=0.0, lift=0.0, blobs=(), src=None, extra=None, breath=0.0, turn=0.0, nod=0.0, tip=0.0):
     """One frame of a pose. Units are sprite pixels.
     bob/sway: head offset, fading to zero at the feet.  tilt: head rotation.  tail/curl: tail angle at base/tip (deg).
     squash: >0 flattens, <0 stretches (fraction).  lean: horizontal shear.  lift: whole cat off the ground.
+    breath: ribs widen and the shoulders rise a touch.  turn/nod: the head turns, the face further than the skull.  tip: angle of the last third of the tail.
     blobs: (x, y, radius, dx, dy) local soft pushes for ears, paws and toys."""
     f = pose(name); ox, oy = f.o; px = f.px if src is None else src
     base = f.copy(); foot = BASE - 1; neck = base.neck[1]
     tail_layer = None
-    if name in TAILS and (tail or curl):
+    if name in TAILS:
         x0, y0, x1, y1, (pvx, pvy) = TAILS[name]
         m = (XX >= x0 + ox) & (XX < x1 + ox) & (YY >= y0 + oy) & (YY < y1 + oy)
         for a0, b0, a1, b1 in TAIL_EXTRA.get(name, ()): m |= (XX >= a0 + ox) & (XX < a1 + ox) & (YY >= b0 + oy) & (YY < b1 + oy)
@@ -144,6 +149,12 @@ def rig(name, bob=0.0, sway=0.0, tilt=0.0, tail=0.0, curl=0.0, squash=0.0, lean=
     dx = sway * w - tilt * (YY - neck) * hw + lean * (foot - YY)
     dy = bob * w + tilt * (XX - hx) * hw + squash * (foot - YY) - lift
     dx = dx + squash * 0.55 * (XX - CX)                             # keep the volume
+    if breath:
+        ribs = np.exp(-((YY - (neck + foot) / 2) / max(1, (foot - neck) * .42)) ** 2)
+        dx = dx + breath * .055 * np.clip(XX - CX, -16, 16) * ribs; dy = dy - breath * .75 * w
+    if turn or nod:
+        face = np.exp(-(((XX - hx) / 12) ** 2 + ((YY - (base.head[1] + .68 * (neck - base.head[1]))) / 9) ** 2) ** 1.5)
+        dx = dx + turn * (.45 * hw + .55 * face); dy = dy + nod * (.6 * hw + .4 * face)
     for bx, by, r, bdx, bdy in blobs:
         g = np.exp(-(((XX - bx - ox) ** 2 + (YY - by - oy) ** 2) / (r * r)) ** 1.5)
         dx = dx + g * bdx; dy = dy + g * bdy
@@ -154,7 +165,7 @@ def rig(name, bob=0.0, sway=0.0, tilt=0.0, tail=0.0, curl=0.0, squash=0.0, lean=
         PX, PY = pvx + ox, pvy + oy; ix, iy = int(np.clip(PX, 0, W - 1)), int(np.clip(PY, 0, H - 1))
         ax, ay = PX + round(dx[iy, ix]), PY + round(dy[iy, ix])
         d = np.hypot(XX - ax, YY - ay); D = 26.0
-        ang = np.radians((tail + curl * np.clip(d / D, 0, 1)) * np.clip(d / 8, 0, 1))
+        ang = np.radians((tail + curl * np.clip(d / D, 0, 1) + tip * smooth((d / D - .35) / .5)) * np.clip(d / 8, 0, 1))
         c, s_ = np.cos(ang), np.sin(ang); rx, ry = XX - ax, YY - ay
         t = warp_px(tail_layer, XX - (PX + c * rx + s_ * ry), YY - (PY - s_ * rx + c * ry))
         # a turned one-pixel outline can open up: close gaps with ink
@@ -163,7 +174,7 @@ def rig(name, bob=0.0, sway=0.0, tilt=0.0, tail=0.0, curl=0.0, squash=0.0, lean=
         t[~solid & (n4 >= 3)] = INK
         hole = out[..., 3] == 0; out[hole] = t[hole]
         # where the swinging tail opens a slit against the body, the outline closes it
-        full = out[..., 3] > 0; shut = nd.binary_closing(np.pad(full, 4), np.ones((3, 5)))[4:-4, 4:-4]
+        full = out[..., 3] > 0; shut = nd.binary_closing(np.pad(full, 4), np.ones((2, 3)))[4:-4, 4:-4]
         out[shut & ~full & (d < 30)] = INK
         rim = hole & (t[..., 3] > 0) & ~nd.binary_erosion(np.pad(out[..., 3] > 0, 1))[1:-1, 1:-1]; out[rim] = INK
     at = lambda p: (p[0] + round(float(dx[int(np.clip(p[1], 0, H - 1)), int(np.clip(p[0], 0, W - 1))])), p[1] + round(float(dy[int(np.clip(p[1], 0, H - 1)), int(np.clip(p[0], 0, W - 1))])))
@@ -200,14 +211,22 @@ PITCH = cycle([(0, 0.0), (.125, 0.0),  (.25, 0.0),      (.375, 0.05),   (.50, 0.
 BEND  = cycle([(0, 0.3), (.125, 0.8),  (.25, 0.4),      (.375, 0.4),    (.50, 1.0),     (.62, 2.4),     (.75, 2.8),     (.89, 1.2)])
 
 
+STANCE = .62                                                            # part of the cycle each paw stays down: a walking cat mostly has three on the floor
+
+
+def step(p):
+    """Time in the walk cycle -> time on the key curves above, where the ground part is one half."""
+    p %= 1.0; return p / STANCE * .5 if p < STANCE else .5 + (p - STANCE) / (1 - STANCE) * .5
+
+
 def reach_at(p):
     """Where the paw is, -1 behind .. 1 in front. On the ground it moves back at exactly walking speed."""
     p %= 1.0
-    if p < .5: return 1 - 4 * p
-    u = (p - .5) / .5
+    if p < STANCE: return 1 - 2 * p / STANCE
+    u = (p - STANCE) / (1 - STANCE); m = -2 * (1 - STANCE) / STANCE
     # leaves and lands already moving with the ground, so there is no jerk at either end
     h00, h10, h01, h11 = 2*u**3 - 3*u**2 + 1, u**3 - 2*u**2 + u, -2*u**3 + 3*u**2, u**3 - u**2
-    return h00 * -1 + h10 * -1.0 + h01 * 1 + h11 * -1.0
+    return -h00 + h10 * m + h01 + h11 * m
 
 
 def arch(p, row, x0, x1, rise=2.0):
@@ -215,23 +234,27 @@ def arch(p, row, x0, x1, rise=2.0):
     u = np.clip((XX - x0) / max(1, x1 - x0), 0, 1); p[YY >= row - rise * np.sin(np.pi * u)] = 0
 
 
-# near front, near hind, far front, far hind. Diagonal pairs move together, the hind paw a touch earlier.
-GAIT = (0.0, 0.56, 0.5, 0.06)
+# near front, near hind, far front, far hind. Cats put down one paw at a time: left hind, left fore, right hind, right fore.
+GAIT = (0.75, 0.0, 0.25, 0.5)
 RISE = 2                                                                # carried a little higher than when sitting: longer, readable legs
 
 
+def stride(reach): return round(2 * reach / STANCE, 3)
+
+
 def side_walk(name, body, hips, colours, sock_len, zone, reach, size, n=32, **tail):
-    """hips: (x, y) of the four hips in frame pixels, in GAIT order. One cycle covers 4 * reach pixels of ground."""
+    """hips: (x, y) of the four hips in frame pixels, in GAIT order. One cycle covers stride(reach) pixels of ground."""
     def frame(t):
         step2 = 2 * t                                                   # everything in the body happens once per step
-        bob = -RISE - 0.9 * float(np.cos(TAU * (step2 - .5)))           # low at contact, high when the legs pass
-        rock = 0.030 * sin(step2, .10)                                  # shoulders and hips take the weight in turn
-        b = rig(name, src=body, bob=0.9 * sin(step2, -.22), sway=0.7 * sin(step2, .02), tilt=0.020 * sin(step2, -.10), tail=tail['amp'] * sin(t), curl=tail['curl'] * sin(t, -.18))
+        bob = -RISE - 0.5 * float(np.cos(TAU * (step2 - .5)))           # a cat glides: the back hardly rises
+        rock = 0.022 * sin(step2, .10)                                  # shoulders and hips take the weight in turn
+        # the head is held level while the shoulders work underneath it
+        b = rig(name, src=body, nod=.5 * float(np.cos(TAU * (step2 - .5))) - rock * 14, tail=.6 * tail['amp'] * sin(t), curl=.8 * tail['curl'] * sin(t, -.18), tip=6 * sin(t, -.34))
         dy = np.floor(bob + rock * (XX - CX) + .5); bp = warp_px(b.px, 0, dy); g = BASE - 3; L = []
         at = lambda x, y: (x, y + bob + rock * (x - CX))
         for i, ((hx, hy), ph) in enumerate(zip(hips, GAIT)):
             p = t + ph; dx = reach * reach_at(p)
-            L.append(Leg(at(hx + dx * .16, hy), (hx + dx, g - max(0, LIFT(p)) - (i > 1)), BEND(p), min(1, max(0, PITCH(p))), hind=i % 2 == 1))
+            L.append(Leg(at(hx + dx * .16, hy), (hx + dx, g - max(0, LIFT(step(p))) - (i > 1)), BEND(step(p)), min(1, max(0, PITCH(step(p)))), hind=i % 2 == 1))
         q = compose(bp, L[:2], L[2:], colours, sock_len, zone - RISE, size=size)
         h, k = at(*b.head), at(*b.neck); return Frame(q, (b.head[0], round(h[1])), (b.neck[0], round(k[1])), 0)
     return loop(n, frame)
@@ -268,11 +291,11 @@ def front_walk(name, src, tail_layer, colours, sock_len, cut, half, n=24, back=F
     """Toward or away from the viewer. src: sitting pose without its lower body (rows >= cut removed)."""
     base = pose(name); g = BASE - 3
     def frame(t):
-        roll = sin(t); k = int(np.floor(-0.7 * float(np.cos(2 * TAU * t)) + .5))
-        b = rig(name, src=src, bob=k * .6, sway=1.0 * roll, tilt=.018 * roll); bp = warp_px(b.px, float(np.floor(.6 * roll + .5)), float(k))
-        foot = lambda ph: max(0.0, LIFT(t + ph))
+        roll = .8 * sin(t); k = int(np.floor(-0.55 * float(np.cos(2 * TAU * t)) + .5))
+        b = rig(name, src=src, bob=-k * .5, sway=.7 * roll, tilt=.010 * roll); bp = warp_px(b.px, float(np.floor(.6 * roll + .5)), float(k))
+        foot = lambda ph: max(0.0, LIFT(step(t + ph)))
         near = [Leg((CX + s * (half - 6) + roll * .4, cut - 5 + k), (CX + s * (half - 7) + roll * .3, g - foot(ph))) for s, ph in ((-1, .5), (1, 0.0))]
-        far = [Leg((CX + s * (half - 3), cut - 4 + k), (CX + s * (half - 1), g - 2 - foot(ph))) for s, ph in ((-1, 0.0), (1, .5))]
+        far = [Leg((CX + s * (half - 3), cut - 4 + k), (CX + s * (half - 1), g - 2 - foot(ph))) for s, ph in ((-1, .75), (1, .25))]
         q = compose(bp, near, far, colours, sock_len, cut - 5, facing=0, size=(6.6, 4.3)); tl = tail_layer(t)
         if back: m = tl[..., 3] > 0; q[m] = tl[m]
         else: m = q[..., 3] == 0; q[m] = tl[m]
@@ -302,8 +325,11 @@ def meo_side(lid=None):
     return p, [(ox + 43, oy + 36), (ox + 14, oy + 36), (ox + 44, oy + 38), (ox + 19, oy + 37)], oy + 35
 
 
+REACH = 8
+
+
 def walk_frames(lid=None):
-    p, hips, zone = meo_side(lid); return side_walk('walk1', p, hips, COLOURS, 7, zone, 7, (7.4, 3.8), amp=7, curl=16)
+    p, hips, zone = meo_side(lid); return side_walk('walk1', p, hips, COLOURS, 7, zone, REACH, (7.4, 3.8), amp=7, curl=16)
 
 
 def run_frames():
@@ -360,14 +386,9 @@ def build():
         for sfx, closed in (('_half', False), ('_closed', True)): add(name + sfx, make(lids(eyes, closed)), fps, **kw)
         A[name]['blink'] = dict(half=name + '_half', closed=name + '_closed')
 
-    # idle: slow breath, a lazy tail wave, one ear flick
-    blinking('idle', lambda src: loop(32, lambda t: rig('idle', src=src, bob=1.5 * up01(t), sway=0.7 * sin(t, 0.1), tail=9 * sin(t), curl=20 * sin(t, -0.2),
-        blobs=[(40, 4, 7, 1.8 * twitch(t, .55), 1.6 * twitch(t, .55))])), 13, 'idle')
-    blinking('sit', lambda src: loop(32, lambda t: rig('sit', src=src, bob=1.4 * up01(t), sway=0.8 * sin(t), tilt=0.02 * sin(t, .1), tail=6 * sin(t), curl=16 * sin(t, -0.2),
-        blobs=[(6, 5, 7, -1.6 * twitch(t, .3), 1.6 * twitch(t, .3))])), 12, 'sit')
     add('blink', [Frame(lids('idle', c), pose('idle').head, pose('idle').neck, 0) for c in (False, True, True, False)], 16, loop=False)
 
-    blinking('walk_right', walk_frames, 34, 'walk1', stride=28)
+    blinking('walk_right', walk_frames, 36, 'walk1', stride=stride(REACH))
     for sfx in ('', '_half', '_closed'):
         r = A['walk_right' + sfx]; A['walk_left' + sfx] = {**r, 'frames': mirror(r['frames']), 'facing': 'left'}
     A['walk_left']['blink'] = dict(half='walk_left_half', closed='walk_left_closed')
@@ -380,97 +401,6 @@ def build():
     add('walk_up', loop(24, back), 27, stride=17, facing='none')
     add('run', run_frames(), 42, stride=84)
 
-    add('sleep', loop(28, lambda t: rig('sleep', blobs=[(20, 4, 26, 0.6 * up01(t), -2.6 * up01(t)), (56, 14, 18, 0, 1.2 * up01(t, .15)), (71, 14, 6, 1.4 * twitch(t, .6), 1.2 * twitch(t, .6))])), 9)
-
-    def jump(t):
-        if t < .22 or t > .80:
-            sq = lerp_keys(t, [(0, 0), (.14, .17), (.22, -.03)]) if t < .22 else lerp_keys(t, [(.80, .20), (.92, -.03), (1, 0)])
-            return rig('jump2', squash=sq)
-        u = (t - .22) / .58; h = 4 * u * (1 - u)
-        return rig('jump1', lift=19 * h, lean=0.06 * (1 - 2 * u), squash=-0.05 * abs(1 - 2 * u))
-    add('jump', [jump(i / 21) for i in range(22)], 26, loop=False)
-
-    def bow(t):
-        k = lerp_keys(t, [(0, 0), (.35, 1), (.6, 1.08), (.75, 1), (1, 0)])
-        return rig('jump2', blobs=[(44, 18, 22, 3.0 * k, 5.5 * k), (10, 34, 16, -1.5 * k, -3.0 * k), (56, 44, 8, 3.2 * k, 0)])
-    add('stretch', [bow(i / 23) for i in range(24)], 16, loop=False)
-
-    def play(t):
-        if t < .5:
-            u = t * 2; s2 = sin(2 * u)
-            return rig('play1', bob=1.0 * up01(2 * u), sway=1.4 * s2, tilt=0.035 * s2, tail=8 * sin(2 * u), curl=20 * sin(2 * u, -.2),
-                       blobs=[(26, 45, 11, 2.6 * s2, 0), (38, 37, 8, 2.0 * s2, -1.6 * up01(4 * u))])
-        u = t * 2 - 1; s2 = up01(2 * u)
-        return rig('play2', bob=1.4 * s2, sway=1.8 * s2, tilt=0.03 * s2, tail=10 * sin(2 * u), curl=20 * sin(2 * u, -.2),
-                   blobs=[(47, 45, 11, 3.0 * s2, 0), (38, 40, 9, 2.4 * s2, -1.0 * s2)])
-    add('play', loop(48, play), 18)
-
-    add('groom', loop(18, lambda t: rig('groom', bob=2.4 * up01(t), tilt=0.05 * sin(t, .05), sway=-0.8 * up01(t),
-        blobs=[(12, 41, 9, 0.6 * sin(t), -2.6 * up01(t, .5)), (36, 5, 7, 1.2 * twitch(t, .5, .2), 1.0 * twitch(t, .5, .2))])), 15)
-
-    def eat(t):
-        k = 0.5 + 0.5 * sin(t); chew = 0.6 * sin(3 * t)
-        return rig('eating', blobs=[(20, 12, 21, 0.5 * chew, 2.4 * k - 1.0), (60, 26, 12, 1.6 * sin(t, .2), -0.8 * up01(t)), (46, 8, 16, 0, -1.1 * up01(t, .3)), (30, 4, 6, 1.4 * twitch(t, .5, .2), 0)])
-    bowl = pose('eating'); bo = bowl.o; keep = (YY >= bo[1] + 33) & (XX < bo[0] + 31); eats = loop(18, eat)
-    for fr in eats: fr.px[keep] = bowl.px[keep]
-    add('eating', eats, 16, facing='left')
-
-    def bounce(name, height, wag, sway):
-        def fn(t):
-            h = max(0.0, float(np.sin(TAU * t))) if t < .5 else 0.0
-            sq = 0.10 * float(np.sin(np.pi * (t - .5) * 2)) if t >= .5 else -0.045 * float(np.sin(TAU * t))
-            return rig(name, lift=height * h, squash=sq, tail=wag * sin(2 * t), curl=wag * 1.4 * sin(2 * t, -.18), sway=sway * sin(t, .1), tilt=0.03 * sin(t),
-                       blobs=[(48, 4, 7, 0.8 * h, -0.8 * h)] if name == 'happy' else ())
-        return fn
-    add('happy', loop(18, bounce('happy', 7, 13, 1.0)), 24)
-
-    f = pose('sad'); o = f.o
-    def sad(t):
-        g = rig('sad', bob=2.0 * up01(t), sway=0.6 * sin(t), blobs=[(6, 6, 8, -1.2, 1.6), (36, 6, 8, 1.2, 1.6)])
-        blue = np.array([112, 160, 222, 255], 'uint8'); y = o[1] + 33 + int(7 * ((t * 2) % 1)); fade = (t * 2) % 1 < .85
-        if fade: put(g.px, *[(o[0] + x, y + k) for x in (11, 30) for k in (0, 1)], c=blue)
-        return g
-    add('sad', loop(28, sad), 12)
-
-    add('curious', loop(28, lambda t: rig('curious', bob=1.3 * up01(t), sway=1.8 * sin(t), tilt=0.055 * sin(t, -.08), blobs=[(35, 3, 7, 1.6 * twitch(t, .35), 1.4 * twitch(t, .35)), (4, 14, 7, -1.4 * twitch(t, .7), 0)])), 13)
-
-    def shock(t):
-        lift = 8 * float(np.sin(np.pi * t / .3)) if t < .3 else 0
-        sq = -0.08 * float(np.sin(np.pi * t / .3)) if t < .3 else 0.11 * float(np.exp(-(t - .3) * 9) * np.cos((t - .3) * 26))
-        return rig('surprised', lift=lift, squash=sq, tail=-16 * min(1, t / .15), curl=10 * sin(3 * t) * (1 - t))
-    add('surprised', [shock(i / 25) for i in range(26)], 24, loop=False)
-
-    f = pose('talking'); o = f.o
-    def mouth(kind):
-        p = f.px.copy(); ox, oy = o
-        if kind == 'open': return p
-        p[oy + 18:oy + 28, ox + 33:ox + 42] = CREAM
-        if kind == 'half':
-            p[oy + 20, ox + 35:ox + 40] = [92, 58, 42, 255]; p[oy + 21:oy + 23, ox + 35:ox + 39] = [198, 98, 100, 255]; put(p, (ox + 36, oy + 23), (ox + 37, oy + 23), c=[232, 150, 142, 255])
-        else:
-            put(p, (ox + 34, oy + 20), (ox + 35, oy + 21), (ox + 36, oy + 21), (ox + 37, oy + 20), (ox + 38, oy + 21), (ox + 39, oy + 21), (ox + 40, oy + 20), c=[92, 58, 42, 255])
-        return p
-    M = {k: mouth(k) for k in ('open', 'half', 'closed')}
-    say = 'closed half open open half closed half open half closed closed half open open open half half open half closed closed closed half half'.split()
-    amp = dict(open=1.0, half=.5, closed=0.0); level = [amp[k] for k in say]; n = len(say)
-    soft = [(level[i - 1] + 2 * level[i] + level[(i + 1) % n]) / 4 for i in range(n)]
-    add('talking', [rig('talking', src=M[say[i]], bob=1.2 - 2.0 * soft[i], sway=0.9 * sin(i / n), tilt=-0.035 * soft[i], tail=8 * sin(i / n), curl=18 * sin(i / n, -.2)) for i in range(n)], 15)
-
-    blinking('listening', lambda src: loop(26, lambda t: rig('listening', src=src, bob=1.2 * up01(t), sway=1.0 * sin(t), tilt=0.03 * sin(t, .1), tail=9 * sin(t), curl=22 * sin(t, -.2),
-        blobs=[(41, 3, 6, 1.8 * twitch(t, .25), 1.2 * twitch(t, .25)), (18, 10, 7, -1.8 * twitch(t, .5), 1.0 * twitch(t, .5))])), 14, 'listening')
-    add('thinking', loop(30, lambda t: rig('thinking', bob=1.2 * up01(2 * t), sway=1.7 * sin(t), tilt=0.045 * sin(t, -.05), blobs=[(5, 46, 8, -1.6 * sin(2 * t), 0)])), 13)
-
-    add('dragged', loop(20, lambda t: rig('dragged', lift=9, lean=0.05 * sin(t), blobs=[(6, 38, 8, -1.8 * sin(t), 1.6 * sin(2 * t)), (16, 40, 8, 1.6 * sin(t, .12), -1.4 * sin(2 * t)),
-        (46, 24, 8, 1.8 * sin(t, .3), 1.8 * sin(2 * t, .1)), (12, 10, 14, 0.9 * sin(t, .15), 0.8 * sin(t))])), 19, facing='left')
-
-    add('petting', loop(22, lambda t: rig('blink', bob=2.0 + 1.6 * sin(2 * t), sway=2.4 * sin(t), tilt=0.06 * sin(t, -.04), tail=11 * sin(t, .2), curl=22 * sin(t),
-        blobs=[(9, 6, 8, -1.6, 1.4), (41, 5, 8, 1.6, 1.4)])), 17)
-
-    # extras beyond the requested 22
-    add('excited', loop(16, bounce('excited', 7, 14, 1.6)), 24)
-    add('angry', loop(20, lambda t: rig('angry', blobs=[(20, 14, 20, 0.5 * sin(3 * t), 1.2 * up01(t)), (44, 14, 16, 0, -1.6 * up01(t)), (50, 40, 10, 2.0 * sin(2 * t), 0)])), 15, facing='left')
-    add('confused', loop(28, lambda t: rig('confused', bob=1.2 * up01(t), sway=1.8 * sin(t), tilt=0.05 * sin(t), tail=8 * sin(t), curl=18 * sin(t, -.2))), 13)
-
     import moves
     def face(name, lids_=None, mouth=None):
         a = KEY[name].copy()
@@ -480,11 +410,58 @@ def build():
         KEY[name] = old; return px
     side = lambda l=None: meo_side(lids('walk1', l == 'closed') if l else None)
     bowl = KEY['eating'][31:, :32].copy(); bowl[:4][bowl[:4, :, :3].astype(int).sum(-1) > 560] = 0
-    moves.add_moves(add, moves.Kit('walk1', side, face, COLOURS, 7, (7.4, 3.8), 7, (7, 16), bowl))
+    kit = moves.Kit('walk1', side, face, COLOURS, 7, (7.4, 3.8), REACH, (7, 16), bowl); moves.add_moves(add, kit)
+    import life
+    for n, m in life.add_life(add, meo_actor(kit)).items(): A[n].update(m)
     return A
 
 
-BRIDGES = [('sleep', '*', 'stretch', [7, 5, 3, 1], 18), ('*', 'sleep', 'stretch', [1, 3, 5, 7], 16),
+def meo_actor(kit):
+    """Which artwork MEO uses for each motion, and where its ears, paws and toys are in it."""
+    import life, moves
+    t = pose('talking'); ox, oy = t.o
+    def mouth(kind):
+        p = t.px.copy()
+        if kind == 'open': return p
+        p[oy + 18:oy + 28, ox + 33:ox + 42] = CREAM
+        if kind == 'half':
+            p[oy + 20, ox + 35:ox + 40] = [92, 58, 42, 255]; p[oy + 21:oy + 23, ox + 35:ox + 39] = [198, 98, 100, 255]; put(p, (ox + 36, oy + 23), (ox + 37, oy + 23), c=[232, 150, 142, 255])
+        else: put(p, (ox + 34, oy + 20), (ox + 35, oy + 21), (ox + 36, oy + 21), (ox + 37, oy + 20), (ox + 38, oy + 21), (ox + 39, oy + 21), (ox + 40, oy + 20), c=[92, 58, 42, 255])
+        return p
+    mouths = {k: mouth(k) for k in ('open', 'half', 'closed')}
+    art = dict(petting='blink', excited='happy', crouch='walk1', air='jump1', stretch='jump2')
+    EARS = {'idle': ((6, 5), (40, 4)), 'sit': ((6, 5), (40, 4)), 'curious': ((4, 14), (35, 3)), 'listening': ((18, 10), (41, 3)), 'eating': ((12, 5), (30, 4)), 'petting': ((9, 6), (41, 5)),
+            'sad': ((6, 6), (36, 6)), 'sleep': ((44, 14), (71, 14)), 'groom': ((6, 8), (36, 5)), 'angry': ((6, 9), (28, 5))}
+    bowl = pose('eating'); keep = (YY >= bowl.o[1] + 33) & (XX < bowl.o[0] + 31)
+    def ear(role, side, back, down):
+        hx, hy = META[art.get(role, role)][1]; x, y = EARS.get(role, ((hx - 14, hy), (hx + 14, hy)))[side > 0]; return [(x, y, 7, side * back, down)]
+    def tail(role, wag, tip):
+        if role == 'eating': return {}, [(60, 26, 12, .14 * tip, 0)]
+        if role == 'angry': return {}, [(50, 40, 10, .10 * tip, -.03 * abs(tip))]
+        return dict(tail=wag, tip=tip), []
+    def paw(role, dx, dy):
+        x, y, r = dict(sleep=(40, 40, 8), groom=(12, 41, 9))[role]; return [(x, y, r, dx, dy)]
+    def draw(role, lid, mouth, blobs=(), sleep=0.0, lick=0.0, dip=0.0, jaw=0.0, half=False, toy=0.0, hang=None, rise=0.0, bow=None, **kw):
+        if role == 'crouch': return moves.standing(kit, tail=kw.get('tail', 0), curl=kw.get('tip', 0), low=kw['low'], back=kw['back'], nod=kw['nod'])
+        name = art.get(role, role); src = None; blobs = list(blobs)
+        if role == 'talking': src = mouths[mouth or 'closed']
+        elif lid in ('half', 'closed') and name in ('idle', 'sit', 'listening'): src = lids(name, lid == 'closed')
+        if role == 'sleep': blobs += [(20, 4, 26, .6 * sleep, -2.4 * sleep)]
+        if role == 'eating': blobs += [(20, 12, 21, .5 * jaw, 2.0 * dip - .8), (20, 26, 7, 0, .7 * jaw)]
+        if role == 'play':
+            name = 'play2' if half else 'play1'
+            blobs += [(47, 45, 11, toy, 0), (38, 40, 9, .8 * toy, -.3 * toy)] if half else [(26, 45, 11, toy, 0), (38, 37, 8, .8 * toy, -.4 * toy)]
+        if hang is not None:
+            q = hang; kw = dict(lift=9, lean=.028 * sin(q)); blobs += [(6, 38, 8, -1.0 * sin(q, -.1), .5 * up01(q)), (16, 40, 8, -.8 * sin(q, -.16), .5 * up01(q, .1)), (46, 24, 8, 1.0 * sin(q, -.2), .6 * up01(q, .2))]
+        if role == 'air': kw['lift'] = 19 * rise
+        if bow is not None: blobs += [(44, 18, 22, 3.0 * bow, 5.5 * bow), (10, 34, 16, -1.5 * bow, -3.0 * bow), (56, 44, 8, 3.2 * bow, 0)]
+        f = rig(name, src=src, blobs=blobs, **kw)
+        if role == 'eating': f.px[keep] = bowl.px[keep]
+        return f
+    c = life.Cat(draw, ear, tail, paw); c.facing = dict(eating=dict(facing='left'), dragged=dict(facing='left'), angry=dict(facing='left')); return c
+
+
+BRIDGES = [('sleep', '*', 'stretch', [12, 9, 6, 3], 18), ('*', 'sleep', 'stretch', [3, 6, 9, 12], 16),
            ('walk_left', 'walk_right', 'walk_down', [0], 15), ('walk_right', 'walk_left', 'walk_down', [0], 15)]
 
 

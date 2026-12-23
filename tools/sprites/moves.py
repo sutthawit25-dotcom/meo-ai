@@ -7,6 +7,7 @@ Works on any object with the small interface of `Kit` below, so MEO and the othe
 import numpy as np
 from scipy import ndimage as nd
 import build as B
+from life import breath
 from build import rig, loop, sin, up01, lerp_keys, ease, pose, warp_px, Frame
 from legs import compose, Leg, INK, capsule, darker
 
@@ -75,11 +76,12 @@ def slid(k, p, **kw):
     f = rig(k.side_name, src=p, **kw); B.META[k.side_name] = (cx, head, neck, tilt); return f
 
 
-def standing(k, tail=0.0, curl=0.0, bob=0.0):
-    """Side view, all four paws on the floor."""
-    p, hips, zone = k.make_side(None); p = warp_px(p, float(SPACE), 0.0); b = slid(k, p, bob=bob, tail=tail, curl=curl); g = B.BASE - 3
-    L = [Leg((x + SPACE, y), (x + SPACE, g - (i > 1)), .4, 0, hind=i % 2 == 1) for i, (x, y) in enumerate(hips)]
-    return Frame(compose(b.px, L[:2], L[2:], k.colours, k.sock, zone, size=k.size), b.head, b.neck, 0)
+def standing(k, tail=0.0, curl=0.0, breath=0.0, low=0.0, back=0.0, nod=0.0):
+    """Side view, all four paws on the floor. low: how far the body sinks between the legs; back: weight shifted to the hind legs (pixels)."""
+    p, hips, zone = k.make_side(None); p = warp_px(p, float(SPACE), 0.0); b = slid(k, p, breath=breath, tail=tail, curl=curl, nod=nod); g = B.BASE - 3; low = round(low); back = round(back)
+    b = b.shift(-back, low) if low or back else b; b.px[B.BASE - 1:] = 0        # long belly fur rests on the floor
+    L = [Leg((x + SPACE - back, y + low), (x + SPACE, g - (i > 1)), .4 + .42 * low, 0, hind=i % 2 == 1) for i, (x, y) in enumerate(hips)]
+    return Frame(compose(b.px, L[:2], L[2:], k.colours, k.sock, zone + low, size=k.size), b.head, b.neck, 0)
 
 
 def fitted(frames):
@@ -97,7 +99,7 @@ def add_moves(add_, k):
     shut = F('sit', 'closed')
 
     # ---- standing about
-    add('stand', loop(32, lambda t: standing(k, bob=1.0 * up01(t), tail=k.tail[0] * 1.3 * sin(t), curl=k.tail[1] * 1.4 * sin(t, -.2))), 12)
+    add('stand', loop(32, lambda t: standing(k, breath=breath(t), tail=k.tail[0] * .5 * sin(t), curl=k.tail[1] * .8 * sin(t, -.2))), 14)
 
 
     # ---- faces
@@ -106,9 +108,7 @@ def add_moves(add_, k):
         return rig('idle', src=F('idle', 'closed' if o > .3 else 'half' if o > .1 else None, m), bob=-2.4 * o, tilt=-.05 * o, sway=-.8 * o)
     add('yawn', [yawn(i / 31) for i in range(32)], 15, loop=False)
     lid = lambda t: None if t < .12 or t > .92 else 'half' if t < .28 or t > .74 else 'closed'
-    add('slow_blink', [rig('idle', src=F('idle', lid(i / 27)), bob=1.4 * up01(i / 27), tilt=.02) for i in range(28)], 12, loop=False)
-    peer = lambda t: lerp_keys(t, [(0, 0), (.12, -1), (.42, -1), (.58, 1), (.88, 1), (1, 0)])
-    add('look_around', loop(48, lambda t: rig('idle', sway=3.2 * peer(t), tilt=.045 * peer(t), bob=.8 * up01(3 * t), tail=5 * sin(2 * t), curl=12 * sin(2 * t, -.2))), 16)
+    add('slow_blink', [rig('idle', src=F('idle', lid(i / 27)), breath=breath(i / 27)) for i in range(28)], 12, loop=False)
     def shake(t):
         e = float(np.sin(np.pi * t)) ** .5; v = sin(5 * t); w = sin(5 * t, -.12)
         return rig('sit', src=shut, sway=3.4 * v * e, tilt=.07 * v * e, bob=1.2 * e, blobs=(ear(-1, 2.0 * w * e, 0), ear(1, 2.0 * w * e, 0)))
@@ -122,7 +122,7 @@ def add_moves(add_, k):
     water = k.bowl.copy(); wet = (water[..., 3] > 0) & (np.arange(water.shape[0])[:, None] < 5) & (water[..., :3].astype(int).sum(-1) > 90); water[wet] = rgb(150, 206, 240)
     water[1, 8:14] = np.where(water[1, 8:14, 3:4] > 0, rgb(226, 244, 252), water[1, 8:14]); bh, bw = water.shape[:2]; bl = pose('blink')
     def drink(t):
-        lap = up01(3 * t); f = rig('blink', bob=9.5 + 1.6 * lap, squash=.05); x0, y0 = bl.neck[0] - bw // 2, BASE + 1 - bh; m = water[..., 3] > 0
+        lap = up01(5 * t); f = rig('blink', bob=10.2 + .8 * lap, squash=.05); x0, y0 = bl.neck[0] - bw // 2, BASE + 1 - bh; m = water[..., 3] > 0
         f.px[y0:y0 + bh, x0:x0 + bw][m] = water[m]
         if lap > .5: f.px[y0:y0 + 3, bl.neck[0] - 1:bl.neck[0] + 2] = PINK
         return f

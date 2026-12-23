@@ -77,6 +77,18 @@ describe.each(ids)('%s sprite sheets', (id) => {
     expect(colours.size).toBeLessThanOrEqual(80);
   });
 
+  it('has eyelids and variants that fit their loop', () => {
+    for (const [name, a] of Object.entries(m.animations)) {
+      for (const v of a.variants ?? []) {
+        expect(m.animations, name).toHaveProperty(v);
+        expect(m.animations[v]!.fps).toBe(a.fps);
+        const strip = (n: string) => { const s = m.animations[n]!; const img = decode(join(dir, s.sheet)); return Buffer.concat(Array.from({ length: img.height }, (_, y) => img.px.subarray(y * img.width * 4, y * img.width * 4 + m.frame.width * 4))); };
+        expect(strip(v).equals(strip(name)), `${v} starts on the first frame of ${name}`).toBe(true);
+      }
+      if (a.blink) for (const lid of Object.values(a.blink)) expect(m.animations[lid]!.frames).toBe(a.frames);
+    }
+  });
+
   it('loads through the real loader, accessories included', () => {
     const b = loadCharacter(assets, id);
     expect(Object.keys(b.images).length).toBeGreaterThanOrEqual(22);

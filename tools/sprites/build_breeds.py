@@ -8,7 +8,8 @@ import os, sys
 import numpy as np
 from PIL import Image
 import build as B
-from moves import arm, chest, with_mouth, add_moves, Kit
+import life
+from moves import standing, arm, chest, with_mouth, add_moves, Kit
 from build import INK, rig, loop, twitch, sin, up01, lerp_keys, pose, Frame, TAU
 
 B.H, B.BASE = 80, 78                      # some of these cats are taller than MEO
@@ -154,7 +155,7 @@ class Cat:
         return p, [(ox + front - 1, oy + z), (ox + hind + 3, oy + z), (ox + front + 1, oy + z + 1), (ox + hind + 8, oy + z + 1)], oy + hy - 4
 
     def walk(self, lids=None):
-        p, hips, zone = self.side(lids); return B.side_walk('walk', p, hips, c_(self), self.c.get('sock', 5), zone, self.c['reach'], self.c.get('size', (7.2, 3.9)), amp=6, curl=13)
+        p, hips, zone = self.side(lids); return B.side_walk('walk', p, hips, c_(self), self.c.get('sock', 5), zone, self.c['reach'] + 1, self.c.get('size', (7.2, 3.9)), amp=6, curl=13)
 
     def run(self):
         p, hips, zone = self.side(); return B.side_run('walk', p, hips, c_(self), self.c.get('sock', 5), zone, self.c.get('size', (7.2, 3.8)), reach=self.c.get('gallop', 11), base=-9)
@@ -181,15 +182,9 @@ class Cat:
         def blinking(name, make, fps, **kw):
             for sfx, l in (('', None), ('_half', 'half'), ('_closed', 'closed')): add(name + sfx, make(l), fps, **kw)
             A[name]['blink'] = dict(half=name + '_half', closed=name + '_closed')
-        tb = c['tailblob']; wag = lambda t, a=1.7: ((*tb, a * sin(t), -.6 * a * up01(t)),) if tb else ()
-        ear = {n: (B.META[n][1][0] + 12, B.META[n][1][1] + 1) for n in B.META}; earl = {n: (B.META[n][1][0] - 12, B.META[n][1][1] + 2) for n in B.META}
-        flick = lambda n, t, at, side=1: ((*(ear if side > 0 else earl)[n], 7, side * 1.6 * twitch(t, at), 1.4 * twitch(t, at)),)
-
-        blinking('idle', lambda l: loop(32, lambda t: rig('idle', src=self.face('idle', l), bob=1.5 * up01(t), sway=.7 * sin(t, .1), tail=7 * sin(t), curl=15 * sin(t, -.2), blobs=wag(t) + flick('idle', t, .55))), 13)
-        blinking('sit', lambda l: loop(32, lambda t: rig('sit', src=self.face('sit', l), bob=1.4 * up01(t), sway=.8 * sin(t), tilt=.02 * sin(t, .1), blobs=flick('sit', t, .3, -1))), 12)
         i0 = pose('idle'); add('blink', [Frame(self.face('idle', k), i0.head, i0.neck, 0) for k in ('half', 'closed', 'closed', 'half')], 16, loop=False)
-        stride = 4 * c['reach']
-        blinking('walk_right', self.walk, 34, stride=stride)
+        stride = B.stride(c['reach'] + 1)
+        blinking('walk_right', self.walk, 36, stride=stride)
         mirror = lambda fr: [Frame(w.px[:, ::-1].copy(), (W - 1 - w.head[0], w.head[1]), (W - 1 - w.neck[0], w.neck[1]), -w.tilt) for w in fr]
         for s in ('', '_half', '_closed'): A['walk_left' + s] = {**A['walk_right' + s], 'frames': mirror(A['walk_right' + s]['frames']), 'facing': 'left'}
         A['walk_left']['blink'] = dict(half='walk_left_half', closed='walk_left_closed')
@@ -197,81 +192,56 @@ class Cat:
         add('walk_up', self.front(back=True), 27, stride=17, facing='none')
         add('run', self.run(), 42, stride=84)
 
-        add('sleep', loop(28, lambda t: rig('sleep', blobs=((26, 4, 27, .5 * up01(t), -2.6 * up01(t)), (46, 16, 14, .8 * up01(t, .1), -.8 * up01(t, .1))))), 9)
+        bowl = np.array(Image.open(os.path.join(B.HERE, 'keyposes', 'eating.png')).convert('RGBA'))[31:, :32]; bowl[:5][(bowl[:5, :, 0].astype(int) - bowl[:5, :, 1]) > 70] = rgb(132, 84, 56); bowl[:4][bowl[:4, :, :3].astype(int).sum(-1) > 560] = 0
+        kit = Kit('walk', self.side, self.face, c_(self), self.c.get('sock', 5), self.c.get('size', (7.2, 3.9)), self.c['reach'] + 1, (6, 13), bowl)
+        add_moves(add, kit)
+        for n, m in life.add_life(add, self.actor(bowl, kit)).items(): A[n].update(m)
+        return A
 
-        def jump(t):
-            if t < .22 or t > .80:
-                return rig('sit', squash=lerp_keys(t, [(0, 0), (.14, .17), (.22, -.04)]) if t < .22 else lerp_keys(t, [(.80, .20), (.92, -.03), (1, 0)]))
-            u = (t - .22) / .58; h = 4 * u * (1 - u); return rig('jump', lift=13 * h, lean=.05 * (1 - 2 * u), squash=-.03 * abs(1 - 2 * u))
-        add('jump', [jump(i / 21) for i in range(22)], 26, loop=False)
-
-        def bow(t):
-            k = lerp_keys(t, [(0, 0), (.35, 1), (.6, 1.08), (.75, 1), (1, 0)])
-            def field(f):
-                w = B.smooth((XX - CX + 12) / 30); return 2.5 * k * w, .17 * k * w * (BASE - YY)
-            return rig('walk', extra=field, tail=6 * k, curl=10 * k)
-        add('stretch', [bow(i / 23) for i in range(24)], 16, loop=False)
-
-        ph, pw = B.KEY['play'].shape[:2]; ball = (pw - 8, ph - 8)
-        def play(t):
-            s = sin(2 * t); return rig('play', bob=1.4 * up01(2 * t), sway=1.6 * s, tilt=.03 * s, squash=.03 * sin(4 * t),
-                blobs=((*ball, 12, 2.6 * sin(2 * t, .08), 0), (8, ph - 22, 10, -1.4 * sin(2 * t, -.1), 1.2 * sin(2 * t))))
-        add('play', loop(40, play), 18)
-
-        # grooming: eyes closed, one paw lifted to the mouth
-        bl = pose('blink'); mx, my = bl.neck[0], bl.neck[1]
-        def groom(t):
-            f = rig('blink', bob=2.2 * up01(t), tilt=.04 * sin(t, .05), blobs=wag(t, 1.0)); lick = up01(t, .5); th, so, _, _ = c['legs']
-            arm(f.px, (mx - 8, my + 14), (mx - 3, my + 3 - 2.6 * lick), th, so, elbow=-1.5)
-            return f
-        add('groom', loop(18, groom), 15)
-
-        # eating: head dips into the bowl from the reference
-        bowl = np.array(Image.open(os.path.join(B.HERE, 'keyposes', 'eating.png')).convert('RGBA'))[31:, :32]; bowl[:5][(bowl[:5, :, 0].astype(int) - bowl[:5, :, 1]) > 70] = rgb(132, 84, 56); bowl[:4][bowl[:4, :, :3].astype(int).sum(-1) > 560] = 0; bh, bw = bowl.shape[:2]
-        self.bowl = (mx - bw // 2, BASE + 1 - bh)
-        def eat(t):
-            k = .5 + .5 * sin(t); f = rig('blink', bob=9 + 3.2 * k, squash=.05, sway=.6 * sin(3 * t), blobs=wag(t))
-            x0, y0 = mx - bw // 2, BASE + 1 - bh; m = bowl[..., 3] > 0; f.px[y0:y0 + bh, x0:x0 + bw][m] = bowl[m]; return f
-        add('eating', loop(18, eat), 16)
-
-        def bounce(height, a, sway):
-            hx, hy, hr = c['happytail']; out = 1 if hx > 20 else -1
-            def fn(t):
-                h = max(0.0, float(np.sin(TAU * t))) if t < .5 else 0.0; sq = .10 * float(np.sin(np.pi * (t - .5) * 2)) if t >= .5 else -.04 * float(np.sin(TAU * t))
-                return rig('happy', lift=height * h, squash=sq, sway=sway * sin(t, .1), tilt=.03 * sin(t), blobs=((hx, hy, hr, out * a * sin(2 * t), -a * .7 * up01(2 * t)),))
-            return fn
-        add('happy', loop(18, bounce(6, 2.0, 1.0)), 24)
-        add('excited', loop(16, bounce(9, 2.8, 2.4)), 25)
-        add('sad', loop(28, lambda t: rig('sad', bob=2.0 * up01(t), sway=.6 * sin(t), blobs=((*earl['sad'], 8, -1, 1.5), (*ear['sad'], 8, 1, 1.5)))), 12)
-        add('curious', loop(28, lambda t: rig('idle', bob=1.3 * up01(t), sway=1.8 * sin(t), tilt=.05 + .05 * sin(t, -.08), blobs=wag(t) + flick('idle', t, .35))), 13)
-        add('confused', loop(28, lambda t: rig('idle', src=self.face('idle', None, 'half'), bob=1.2 * up01(t), sway=1.8 * sin(t), tilt=-.07 + .05 * sin(t), blobs=wag(t))), 13)
-
-        gasp = self.face('idle', None, 'open')
-        def shock(t):
-            up = float(np.sin(np.pi * t / .3)) if t < .3 else 0; sq = -.07 * up if t < .3 else .11 * float(np.exp(-(t - .3) * 9) * np.cos((t - .3) * 26))
-            return rig('idle', src=gasp, lift=6 * up, squash=sq, blobs=((*tb, -2.4 * min(1, t / .15), -1.5),) if tb else ())
-        add('surprised', [shock(i / 25) for i in range(26)], 24, loop=False)
-
-        say = 'closed half open open half closed half open half closed closed half open open open half half open half closed closed closed half half'.split(); n = len(say)
-        level = [dict(open=1.0, half=.5, closed=0.0)[k] for k in say]; soft = [(level[i - 1] + 2 * level[i] + level[(i + 1) % n]) / 4 for i in range(n)]
-        M = {k: self.face('idle', None, k) for k in ('open', 'half', 'closed')}
-        add('talking', [rig('idle', src=M[say[i]], bob=1.2 - 2 * soft[i], sway=.9 * sin(i / n), tilt=-.03 * soft[i], tail=7 * sin(i / n), curl=14 * sin(i / n, -.2), blobs=wag(i / n)) for i in range(n)], 15)
-
-        blinking('listening', lambda l: loop(26, lambda t: rig('sit', src=self.face('sit', l), bob=1.2 * up01(t), sway=1.4 + 1.0 * sin(t), tilt=.045 + .025 * sin(t, .1), blobs=flick('sit', t, .25) + flick('sit', t, .55, -1))), 14)
-        ponder = self.face('sit', 'half')
-        add('thinking', loop(30, lambda t: rig('sit', src=ponder, bob=1.2 * up01(2 * t), sway=1.7 * sin(t), tilt=-.05 + .035 * sin(t, -.05))), 13)
-
-        jh, jw = B.KEY['jump'].shape[:2]
-        add('dragged', loop(20, lambda t: rig('jump', lift=9, lean=.045 * sin(t), blobs=((12, jh - 6, 10, 2.0 * sin(t), 1.4 * sin(2 * t)), (jw - 8, jh - 18, 9, 1.6 * sin(t, .12), -1.4 * sin(2 * t)), (5, 18, 9, -1.8 * sin(t, .3), 1.2 * sin(2 * t))))), 19)
-        add('petting', loop(22, lambda t: rig('blink', bob=2.0 + 1.6 * sin(2 * t), sway=2.2 * sin(t), tilt=.05 * sin(t, -.04), blobs=wag(t, 2.0) + ((*earl['blink'], 8, -1.4, 1.3), (*ear['blink'], 8, 1.4, 1.3)))), 17)
-
+    def actor(self, bowl, kit):
+        """Which artwork this breed uses for each motion, and where its ears, paws and tail are in it."""
+        c = self.c; art = dict(petting='blink', groom='blink', eating='blink', curious='idle', confused='idle', surprised='idle', talking='idle', angry='idle', listening='sit', thinking='sit',
+                               excited='happy', crouch='walk', air='jump', dragged='jump', stretch='walk')
         cross = self.face('idle', 'half'); o = pose('idle').o
         for i, (x, y, w, h) in enumerate(c['eyes']['idle']):            # slanted brows
             for k in range(w + 1): cross[o[1] + y - 1 + int(round((k if i == 0 else w - k) * 3 / w)), o[0] + x + k] = INK
-        add('angry', loop(20, lambda t: rig('idle', src=cross, bob=2.0 + .9 * sin(2 * t), sway=.5 * sin(3 * t), blobs=wag(2 * t, 2.4) + ((*earl['idle'], 8, -1.6, 1.8), (*ear['idle'], 8, 1.6, 1.8)))), 15)
-        kit = Kit('walk', self.side, self.face, c_(self), self.c.get('sock', 5), self.c.get('size', (7.2, 3.9)), self.c['reach'], (6, 13), bowl)
-        add_moves(add, kit)
-        return A
+        k = B.KEY['sad']; tear = (k[..., 3] > 0) & (k[..., 2].astype(int) > k[..., 0].astype(int) + (14 if self.id == 'siamese' else 3)) & (k[..., :3].astype(int).sum(-1) > 330)
+        if self.id != 'british':
+            for y, x in zip(*np.nonzero(tear)):                                             # cats do not cry
+                near = [tuple(k[j, i]) for j in range(max(0, y - 5), min(k.shape[0], y + 6)) for i in range(max(0, x - 5), min(k.shape[1], x + 6)) if k[j, i, 3] and not tear[j, i] and k[j, i, :3].astype(int).sum() > 480 and k[j, i, 0] > k[j, i, 2]]
+                if near: k[y, x] = max(set(near), key=near.count)
+        bh, bw = bowl.shape[:2]; bl = pose('blink'); mx, my = bl.neck[0], bl.neck[1]; self.bowl = (mx - bw // 2, BASE + 1 - bh)
+        ph, pw = B.KEY['play'].shape[:2]; jh, jw = B.KEY['jump'].shape[:2]
+        def ear(role, side, back, down):
+            if role == 'sleep': side = -1
+            hx, hy = B.META[art.get(role, role)][1]; return [(hx + side * 12, hy + 1, 7, side * back, down)]
+        wag_ = [0.0, 0.0]
+        def tail(role, wag, tip):
+            name = art.get(role, role); a = .10 * wag + .11 * tip; wag_[:] = [wag, tip]
+            if name == 'happy': hx, hy, hr = c['happytail']; s_ = 1 if hx > 20 else -1; return {}, [(hx, hy, hr, s_ * a, -.35 * abs(a))]
+            if name == 'idle' and 'idletail' in c: return dict(tail=wag, tip=tip), []
+            return {}, [(*c['tailblob'], a, -.4 * abs(a))] if name in ('idle', 'blink') and c['tailblob'] else []
+        def paw(role, dx, dy): return [(28, 38, 8, dx, dy)] if role == 'sleep' else []
+        def draw(role, lid, mouth, blobs=(), sleep=0.0, lick=0.0, dip=0.0, jaw=0.0, half=False, toy=0.0, hang=None, rise=0.0, bow=None, **kw):
+            if role == 'crouch': return standing(kit, tail=.6 * wag_[0], curl=.6 * wag_[1], low=kw['low'], back=kw['back'], nod=kw['nod'])
+            name = art.get(role, role); src = None; blobs = list(blobs)
+            if role == 'angry': src = cross
+            elif name in ('idle', 'sit') and (lid or mouth not in (None,)): src = self.face(name, lid if lid in ('half', 'closed') else None, mouth)
+            if role == 'sleep': blobs += [(26, 4, 27, .5 * sleep, -2.4 * sleep)]
+            if role == 'eating': kw['bob'] = 9 + 2.6 * dip; kw['squash'] = .05; kw['sway'] = .6 * jaw
+            if role == 'play': kw['sway'] = kw.get('sway', 0) * (-1 if half else 1); blobs += [(pw - 8, ph - 8, 12, toy, 0), (8, ph - 22, 10, -.10 * kw.pop('wag', 0), 0)]
+            if hang is not None:
+                q = hang; kw = dict(lift=9, lean=.026 * sin(q)); blobs += [(12, jh - 6, 10, -1.1 * sin(q, -.12), .6 * up01(q)), (jw - 8, jh - 18, 9, -.9 * sin(q, -.18), .6 * up01(q, .1)), (5, 18, 9, -1.0 * sin(q, -.24), 0)]
+            if role == 'air': kw['lift'] = 13 * rise
+            if bow is not None:
+                kw = dict(tail=6 * bow, curl=10 * bow)
+                def field(f): w = B.smooth((XX - CX + 12) / 30); return 2.5 * bow * w, .17 * bow * w * (BASE - YY)
+                kw['extra'] = field
+            f = rig(name, src=src, blobs=blobs, **kw)
+            if role == 'groom': arm(f.px, (mx - 8, my + 14), (mx - 3, my + 3 - 2.2 * lick), c['legs'][0], c['legs'][1], elbow=-1.5)
+            if role == 'eating': m = bowl[..., 3] > 0; x0, y0 = self.bowl; f.px[y0:y0 + bh, x0:x0 + bw][m] = bowl[m]
+            return f
+        a = life.Cat(draw, ear, tail, paw); a.facing = {}; return a
 
     def grab(self):
         f = pose('jump'); return f.neck[0] - 12, f.head[1] + 13 - 9

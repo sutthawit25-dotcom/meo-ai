@@ -3,6 +3,8 @@ import type { CharacterManifest } from '@shared/character';
 export interface FrameRef { animation: string; frame: number }
 interface Clip { animation: string; frames: number[]; fps: number; loop: boolean }
 
+/** Chance that a resting loop is followed by one of its variants. */
+const VARIANT_CHANCE = 0.4;
 const BLINK_EVERY_MS: readonly [number, number] = [2200, 5600];
 const LID_HALF_MS = 45;
 const LID_CLOSED_MS = 85;
@@ -54,6 +56,7 @@ export class AnimationPlayer {
         this.queued = null;
       } else break;
     }
+    this.vary(now);
     const { frames, fps, loop, animation } = this.clip;
     const { stride } = this.manifest.animations[animation]!;
     if (stride !== undefined && this.travel !== null && loop) {
@@ -72,6 +75,18 @@ export class AnimationPlayer {
     const sheets = this.manifest.animations[animation]!.blink;
     const shown = sheets && lids.state !== 'open' ? sheets[lids.state] : animation;
     return { animation: shown, frame: frames[index]!, nextAt: Math.min(frameAt, sheets ? lids.changesAt : Infinity) };
+  }
+
+  /** At the end of each round of a resting loop, decides what the next round is. */
+  private vary(now: number): void {
+    const variants = this.manifest.animations[this.name]!.variants;
+    if (!variants?.length || this.queued) return;
+    const length = (this.clip.frames.length * 1000) / this.clip.fps;
+    const rounds = Math.floor((now - this.startedAt) / length + 1e-6);
+    if (rounds < 1) return;
+    const plain = this.clip.animation === this.name; // never two events in a row
+    const next = plain && this.rng() < VARIANT_CHANCE ? variants[Math.floor(this.rng() * variants.length) % variants.length]! : this.name;
+    this.start(this.full(next), this.startedAt + rounds * length);
   }
 
   /** Eyes open and close on their own clock; the body keeps moving underneath. */

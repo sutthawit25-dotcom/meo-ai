@@ -38,13 +38,13 @@ export const AUTONOMOUS_ACTIVITIES: readonly Activity[] = [
   { id: 'look_around', priority: Priority.AUTONOMOUS, weight: 12, cooldownMs: 20 * SEC, steps: [anim('CURIOUS', 'curious', [2500, 4500], { fx: 'question' }), anim('IDLE', 'idle', [800, 2000])] },
   { id: 'sit_rest', priority: Priority.AUTONOMOUS, weight: 14, cooldownMs: 25 * SEC, steps: [anim('SITTING', 'sit', [6000, 14000])] },
   { id: 'groom', priority: Priority.AUTONOMOUS, weight: 11, cooldownMs: 40 * SEC, steps: [anim('GROOMING', 'groom', [4000, 8000]), anim('SITTING', 'sit', [1500, 3000])] },
-  { id: 'hop', priority: Priority.AUTONOMOUS, weight: 7, cooldownMs: 30 * SEC, steps: [anim('JUMPING', 'jump', [820, 820]), anim('HAPPY', 'happy', [900, 1500])] },
+  { id: 'hop', priority: Priority.AUTONOMOUS, weight: 7, cooldownMs: 30 * SEC, steps: [anim('JUMPING', 'jump', [1190, 1190]), anim('HAPPY', 'happy', [900, 1500])] },
   {
     id: 'chase_bug', priority: Priority.AUTONOMOUS, weight: 7, cooldownMs: 75 * SEC,
     steps: [
       anim('CURIOUS', 'listening', [1500, 2500], { fx: 'bug' }),
       { kind: 'move', state: 'RUNNING', gait: 'run', distance: [220, 560], vertical: 0, fx: 'bug' },
-      anim('JUMPING', 'jump', [820, 820], { fx: 'bug' }),
+      anim('JUMPING', 'jump', [1190, 1190], { fx: 'bug' }),
       anim('CURIOUS', 'curious', [1500, 2500], { fx: 'question' }),
     ],
   },
@@ -66,7 +66,7 @@ export const AUTONOMOUS_ACTIVITIES: readonly Activity[] = [
   ] },
   { id: 'nap', priority: Priority.AUTONOMOUS, weight: 6, cooldownMs: 240 * SEC, steps: [
     anim('SITTING', 'sit', [2000, 4000]), anim('SLEEPING', 'sleep', [25000, 60000], { fx: 'zzz' }),
-    anim('IDLE', 'stretch', [1500, 1500]), walk([80, 240]),
+    anim('IDLE', 'stretch', [2450, 2450]), walk([80, 240]),
   ] },
   { id: 'chatter', priority: Priority.AUTONOMOUS, weight: 4, cooldownMs: 300 * SEC, steps: [
     anim('TALKING', 'talking', [2600, 3200], { say: ['เหมียว~', 'เมี้ยว!', 'วันนี้อากาศน่านอนเนอะ', 'ขอยืดเส้นแป๊บนึงนะ', 'พักสายตาบ้างก็ดีนะ', '{name} อยู่ตรงนี้นะ'] }),
@@ -80,9 +80,9 @@ export const USER_ACTIVITIES = {
   poke_surprised: user('user_poke_surprised', [anim('SURPRISED', 'surprised', [1300, 1300], { fx: 'exclaim' }), anim('IDLE', 'idle', [800, 1500])]),
   poke_happy: user('user_poke_happy', [anim('HAPPY', 'happy', [1600, 2200], { fx: 'note', say: ['เมี้ยว!', 'ว่าไง~', 'เล่นกันไหม?'] })]),
   play: user('user_play', [anim('PLAYING', 'play', [6000, 8000]), anim('HAPPY', 'excited', [1600, 2200], { fx: 'sparkle', say: ['สนุกจัง!'] })]),
-  sleep: user('user_sleep', [anim('SITTING', 'sit', [700, 900]), anim('SLEEPING', 'sleep', [90000, 150000], { fx: 'zzz' }), anim('IDLE', 'stretch', [1500, 1500])]),
-  wake: user('user_wake', [anim('IDLE', 'stretch', [1500, 1500]), anim('IDLE', 'idle', [1500, 2500])]),
-  jump: user('user_jump', [anim('JUMPING', 'jump', [820, 820]), anim('HAPPY', 'happy', [900, 1200])]),
+  sleep: user('user_sleep', [anim('SITTING', 'sit', [700, 900]), anim('SLEEPING', 'sleep', [90000, 150000], { fx: 'zzz' }), anim('IDLE', 'stretch', [2450, 2450])]),
+  wake: user('user_wake', [anim('IDLE', 'stretch', [2450, 2450]), anim('IDLE', 'idle', [1500, 2500])]),
+  jump: user('user_jump', [anim('JUMPING', 'jump', [1190, 1190]), anim('HAPPY', 'happy', [900, 1200])]),
   dropped: user('user_dropped', [anim('SURPRISED', 'surprised', [1000, 1000]), anim('SITTING', 'sit', [3500, 6000])]),
   greet: user('user_greet', [anim('HAPPY', 'happy', [2000, 2600], { fx: 'heart', say: ['{name} มาแล้ว~', 'เหมียว! {name} เองนะ'] }), anim('IDLE', 'idle', [1500, 2500])]),
   named: user('user_named', [anim('HAPPY', 'happy', [2600, 3200], { fx: 'heart', say: ['ชื่อ {name} เหรอ? ชอบจัง!', '{name}… เพราะดีนะ!'] }), anim('SITTING', 'sit', [1500, 2500])]),
@@ -104,7 +104,7 @@ const need = (id: string, steps: Step[]): Activity => ({ id, priority: Priority.
 export const NEED_ACTIVITIES = {
   hungry: need('need_food', [anim('SAD', 'sad', [3000, 3800], { say: ['หิวแล้วน้า~', '{name} ท้องร้องแล้ว', 'มีอะไรกินบ้างไหม?'] }), anim('SITTING', 'sit', [3000, 5000])]),
   bored: need('need_play', [anim('CURIOUS', 'curious', [2800, 3400], { say: ['เบื่อจัง เล่นกันไหม?', '{name} อยากเล่นไหมพรม'] }), anim('SITTING', 'sit', [3000, 5000])]),
-  sleepy: need('need_sleep', [anim('IDLE', 'yawn', [2150, 2150]), anim('SITTING', 'sit', [900, 1500]), anim('SLEEPING', 'sleep', [90_000, 140_000], { fx: 'zzz' }), anim('IDLE', 'stretch', [1500, 1500])]),
+  sleepy: need('need_sleep', [anim('IDLE', 'yawn', [2150, 2150]), anim('SITTING', 'sit', [900, 1500]), anim('SLEEPING', 'sleep', [90_000, 140_000], { fx: 'zzz' }), anim('IDLE', 'stretch', [2450, 2450])]),
 } as const;
 
 /** Friendship reached a new level. */

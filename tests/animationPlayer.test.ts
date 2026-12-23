@@ -65,6 +65,28 @@ describe('AnimationPlayer', () => {
     expect([...seen].sort()).toEqual(['walk_right', 'walk_right_closed', 'walk_right_half']);
   });
 
+  it('adds small events to rest at uneven times, and joins them without a jump', () => {
+    let seed = 7;
+    const rng = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+    const p = new AnimationPlayer(manifest, rng);
+    p.play('idle', 0);
+    const starts: number[] = [];
+    let last = p.sample(0);
+    for (let t = 5; t < 180_000; t += 5) {
+      const s = p.sample(t);
+      const base = (n: string) => n.replace(/_(half|closed)$/, '');
+      if (base(s.animation) !== base(last.animation)) {
+        expect(s.frame).toBe(0);
+        expect(last.frame).toBe(manifest.animations[last.animation]!.frames - 1);
+        if (base(s.animation) !== 'idle') starts.push(t);
+      }
+      last = s;
+    }
+    expect(starts.length).toBeGreaterThan(8);
+    const gaps = new Set(starts.slice(1).map((t, i) => Math.round((t - starts[i]!) / 100)));
+    expect(gaps.size).toBeGreaterThan(4);
+  });
+
   it('survives a long sleep and unknown names', () => {
     const p = new AnimationPlayer(manifest);
     p.play('nope', 0);

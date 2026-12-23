@@ -11,7 +11,7 @@ import { SoftBody } from './softBody';
 const HIT_RADIUS = 2;
 const MIN_SLEEP_MS = 12;
 const FX_FRAME_MS = 55;
-const DIP_MS = 65;
+const DIP_MS = 55;
 const FOOD_TOP = 6; // rows of a food picture above the bowl, see tools/sprites/foods.py
 
 /** Draws the cat. Renders at display rate only while something moves; otherwise sleeps until the next frame is due. */
@@ -215,7 +215,7 @@ export class PetStage {
     for (const [slot, id] of [['head', this.layout.hat], ['neck', this.layout.neck]] as const) {
       const sprite = this.outfit[slot];
       const def = this.bundle.accessories.find((a) => a.def.id === id && a.def.anchor === slot)?.def;
-      sprite.visible = def !== undefined && !def.hideIn.includes(animation);
+      sprite.visible = def !== undefined && !def.hideIn.some((hidden) => animation === hidden || animation.startsWith(`${hidden}_`));
       if (!def || !sprite.visible) continue;
       const [x, y] = anchors[slot];
       sprite.texture = this.sheets.accessories.get(def.id)!;

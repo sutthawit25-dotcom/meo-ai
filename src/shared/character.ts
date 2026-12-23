@@ -23,6 +23,8 @@ const animation = z
     facing: z.enum(['left', 'right', 'none']).optional(),
     /** Same motion with half and fully closed eyes, so a blink can happen at any frame. */
     blink: z.object({ half: z.string(), closed: z.string() }).optional(),
+    /** Other loops that start and end on the same frame as this one (an ear, a glance). Played now and then, never on a beat. */
+    variants: z.array(z.string()).optional(),
     anchors: z.array(frameAnchors),
   })
   .refine((a) => a.anchors.length === a.frames, 'anchors must have one entry per frame');

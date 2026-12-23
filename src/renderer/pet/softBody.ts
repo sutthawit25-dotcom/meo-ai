@@ -12,12 +12,12 @@ class Spring {
   settled(target: number): boolean { return Math.abs(this.value - target) < 0.002 && Math.abs(this.velocity) < 0.02; }
 }
 
-const DIP = 0.87;
+const DIP = 0.93;
 const MAX_SWING = 0.42;
 
 /** Springs that give the whole cat weight: squash and stretch, leaning into a run, swinging when carried. */
 export class SoftBody {
-  private readonly height = new Spring(1, 420, 24);
+  private readonly height = new Spring(1, 420, 36);
   private readonly tiltX = new Spring(0, 120, 17);
   private readonly pendulum = new Spring(0, 60, 5.5);
   private dipping = false;
