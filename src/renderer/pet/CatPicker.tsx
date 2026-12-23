@@ -4,7 +4,7 @@ interface Props { characters: CharacterInfo[]; current: string; onPick: (id: str
 
 export function CatPicker({ characters, current, onPick }: Props) {
   return (
-    <div data-hit role="group" aria-label="เลือกแมว" className="grid grid-cols-3 gap-[7px] p-1">
+    <div data-hit role="group" aria-label="เลือกแมวหรือหมา" className="grid grid-cols-4 gap-[7px] p-1">
       {characters.map(({ id, name, icon }) => (
         <button
           key={id} type="button" title={name} aria-label={name} aria-pressed={id === current} onClick={() => onPick(id)}

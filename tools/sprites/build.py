@@ -473,12 +473,12 @@ BRIDGES = [('sleep', '*', 'stretch', [12, 9, 6, 3], 18), ('*', 'sleep', 'stretch
            ('walk_left', 'walk_right', 'walk_down', [0], 15), ('walk_right', 'walk_left', 'walk_down', [0], 15)]
 
 
-def save(A, cid, name, order, grab, bowl):
+def save(A, cid, name, order, grab, bowl, **more):
     """Writes the sheets and manifest of one character."""
     out = os.path.join(HERE, '..', '..', 'assets', 'characters', cid); os.makedirs(os.path.join(out, 'fx'), exist_ok=True)
     for old in os.listdir(out):                                         # sheets of moves that no longer exist
         if old.endswith('.png') and old != 'icon.png' and old[:-4] not in A: os.remove(os.path.join(out, old))
-    man = dict(id=cid, name=name, order=order, version=1, frame=dict(width=W, height=H), origin=dict(x=CX, y=BASE), grab=dict(x=grab[0], y=grab[1]), bowl=dict(x=int(bowl[0]), y=int(bowl[1])), facing='right',
+    man = dict(id=cid, name=name, order=order, version=1, frame=dict(width=W, height=H), origin=dict(x=CX, y=BASE), grab=dict(x=grab[0], y=grab[1]), bowl=dict(x=int(bowl[0]), y=int(bowl[1])), facing='right', **more,
                animations={}, bridges=[{'from': a, 'to': b, 'via': v, 'frames': f, 'fps': r} for a, b, v, f, r in BRIDGES], fx={})
     for n, a in A.items():
         fr = a.pop('frames')

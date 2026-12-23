@@ -17,7 +17,7 @@ export function QuickActions({ care, update, onUpdate, onFood, name, onName, bun
     <div data-hit className="flex flex-col items-center gap-[7px] p-1">
       {update && <button type="button" disabled={update.busy} onClick={onUpdate} className="pixel-box pixel-box-on cursor-pointer px-3 py-0.5 text-[12px] leading-snug font-medium disabled:cursor-default">{update.label}</button>}
       <div className="flex flex-wrap justify-center gap-[9px]">
-      <button type="button" title="ตั้งชื่อแมว" onClick={onName} className="pixel-box max-w-[120px] cursor-pointer truncate px-3 py-0.5 text-[12px] leading-snug font-medium">{name} ✎</button>
+      <button type="button" title="ตั้งชื่อ" onClick={onName} className="pixel-box max-w-[120px] cursor-pointer truncate px-3 py-0.5 text-[12px] leading-snug font-medium">{name} ✎</button>
       <Bond bond={care.bond} bundle={bundle} />
       </div>
       <Meters care={care} bundle={bundle} />
@@ -33,7 +33,7 @@ export function QuickActions({ care, update, onUpdate, onFood, name, onName, bun
       })}
       <button type="button" onClick={onPickCat} className="pixel-box flex h-11 w-8 cursor-pointer flex-col items-center justify-center gap-0.5 text-[10px] leading-none font-medium">
         <img src={bundle.images[bundle.manifest.icon]} alt="" draggable={false} className="pixel-img h-5 max-w-8 object-contain" />
-        แมว
+        เปลี่ยน
       </button>
       <button type="button" onClick={onDress} className="pixel-box flex h-11 w-8 cursor-pointer flex-col items-center justify-center gap-0.5 text-[10px] leading-none font-medium">
         {hat && <img src={hat.image} alt="" draggable={false} className="pixel-img h-5 max-w-8 object-contain" />}

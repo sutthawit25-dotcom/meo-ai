@@ -1,7 +1,8 @@
 import type { Facing, PetView, UserAction, Vec, Rect } from '@shared/pet';
 import { Priority } from '@shared/pet';
 import type { FoodId } from '@shared/foods';
-import { announce, AUTONOMOUS_ACTIVITIES, callTo, feed, USER_ACTIVITIES, type Activity, type Step } from './activities';
+import type { Species } from '@shared/character';
+import { announce, AUTONOMOUS_ACTIVITIES, callTo, feed, inDogWords, USER_ACTIVITIES, type Activity, type Step } from './activities';
 import { clampTo, pickTarget } from './roam';
 import { ActivityScheduler, between, pick, type Random } from './scheduler';
 
@@ -12,6 +13,7 @@ export interface BrainWorld {
   speed(animation: string): number;
   canMove(): boolean;
   canSpeak(): boolean;
+  species?: () => Species;
   /** Fills {name} in what the cat says. */
   name(): string;
   /** Where the owner's cursor is, for a cat that wants company. */
@@ -191,7 +193,8 @@ export class PetBrain {
   private enter(activity: Activity, index: number, step: Step, now: number): boolean {
     if (step.kind === 'anim') {
       this.run = { activity, index, endsAt: now + between(this.rng, step.ms), target: null };
-      const say = step.say && this.world.canSpeak() ? (pick(this.rng, step.say)?.replaceAll('{name}', this.world.name()) ?? null) : null;
+      const words = step.say && this.world.canSpeak() ? pick(this.rng, step.say) : null;
+      const say = words ? (this.world.species?.() === 'dog' ? inDogWords(words) : words).replaceAll('{name}', this.world.name()) : null;
       this.update({ state: step.state, animation: step.animation, fx: step.fx ?? null, say, food: step.food ?? null, moving: false });
       return true;
     }

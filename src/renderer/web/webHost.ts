@@ -63,6 +63,7 @@ export class WebHost {
       canMove: () => true,
       canSpeak: () => true,
       name: () => this.name(),
+      species: () => this.bundle.manifest.species,
       owner: () => (this.cursor.x < 0 ? null : { x: this.cursor.x + (this.brain.position.x < this.cursor.x ? -48 : 48) * this.scale, y: this.brain.position.y }),
       need: () => this.care.need(Date.now()),
       weigh: (activity) => this.care.weigh(activity),

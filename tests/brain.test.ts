@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest';
+import { inDogWords } from '../src/services/pet/activities';
 import type { PetView, Rect } from '@shared/pet';
 import { Priority } from '@shared/pet';
 import { PetBrain, type BrainWorld } from '@services/pet/brain';
@@ -210,5 +211,13 @@ describe('PetBrain', () => {
     const tiny = new PetBrain({ x: 0, y: 0 }, { ...world, area: () => ({ x: 0, y: 0, width: 0, height: 0 }) }, 0, () => {}, seeded(2));
     for (let t = 0; t < 600_000; t += 100) tiny.tick(t);
     expect(tiny.position).toEqual({ x: 0, y: 0 });
+  });
+});
+
+describe('dogs', () => {
+  it('say the same things in their own words', () => {
+    expect(inDogWords('เหมียว! MEO เองนะ')).toBe('โฮ่ง! MEO เองนะ');
+    expect(inDogWords('เมี้ยว!')).toBe('บ๊อก!');
+    expect(inDogWords('มาหาแล้ว~')).toBe('มาหาแล้ว~');
   });
 });

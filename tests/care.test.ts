@@ -9,7 +9,7 @@ import { AUTONOMOUS_ACTIVITIES } from '@services/pet/activities';
 import { PetBrain } from '@services/pet/brain';
 import { bondView } from '@services/pet/bond';
 import { elapse, moodOf, PetCare } from '@services/pet/care';
-import { listCharacters } from '../electron/main/characterLoader';
+import { listCharacters, loadCharacter } from '../electron/main/characterLoader';
 import { assets, seeded } from './helpers';
 
 const HOUR = 3_600_000;
@@ -153,10 +153,12 @@ describe('friendship', () => {
 });
 
 describe('foods', () => {
-  it('all have pictures, and every cat has a different favourite', () => {
+  it('all have pictures, and no two cats and no two dogs share a favourite', () => {
     for (const id of FOOD_IDS) for (const f of Object.values(foodFiles(id))) expect(existsSync(join(assets, f)), f).toBe(true);
-    const best = listCharacters(assets).map((c) => favouriteOf(c.id));
-    expect(new Set(best).size).toBe(best.length);
-    for (const id of best) expect(FOODS).toHaveProperty(id);
+    for (const species of ['cat', 'dog']) {
+      const best = listCharacters(assets).filter((c) => loadCharacter(assets, c.id).manifest.species === species).map((c) => favouriteOf(c.id));
+      expect(new Set(best).size).toBe(best.length);
+      for (const id of best) expect(FOODS).toHaveProperty(id);
+    }
   });
 });

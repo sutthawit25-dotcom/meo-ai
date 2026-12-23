@@ -51,7 +51,7 @@ async function start(): Promise<void> {
   const choose = async (id: string): Promise<void> => {
     wanted = id;
     if (id === current) return;
-    status.textContent = 'กำลังพาแมวมา…';
+    status.textContent = 'กำลังพามา…';
     try {
       const next = await loadBundle(base, id);
       if (wanted !== id) return; // another cat was clicked meanwhile
@@ -62,7 +62,7 @@ async function start(): Promise<void> {
       mark();
     } catch (error) {
       console.error(error);
-      status.textContent = 'พาแมวตัวนี้มาไม่สำเร็จ ลองอีกครั้ง';
+      status.textContent = 'พาตัวนี้มาไม่สำเร็จ ลองอีกครั้ง';
     }
   };
 
@@ -118,5 +118,5 @@ async function start(): Promise<void> {
 
 start().catch((error: unknown) => {
   console.error(error);
-  status.textContent = 'พาแมวมาไม่สำเร็จ ลองรีเฟรชหน้านี้อีกครั้ง';
+  status.textContent = 'พามาไม่สำเร็จ ลองรีเฟรชหน้านี้อีกครั้ง';
 });

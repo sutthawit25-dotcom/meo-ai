@@ -48,7 +48,8 @@ describe('which side of a hat is shown', () => {
 describe('cat picker', () => {
   it('lists every cat once, MEO first, and the web list matches', () => {
     const list = listCharacters(assets);
-    expect(list.map((c) => c.id)).toEqual(['meo', 'persian', 'maine-coon', 'british', 'siamese', 'orange']);
+    expect(list.map((c) => c.id)).toEqual(['meo', 'persian', 'maine-coon', 'british', 'siamese', 'orange', 'corgi', 'dalmatian', 'pomeranian', 'golden']);
+    expect(list.filter((c) => loadCharacter(assets, c.id).manifest.species === 'dog').map((c) => c.id)).toEqual(['corgi', 'dalmatian', 'pomeranian', 'golden']);
     const web = JSON.parse(readFileSync(join(assets, 'characters/index.json'), 'utf8')) as { id: string; name: string }[];
     expect(web.map(({ id, name }) => ({ id, name }))).toEqual(list.map(({ id, name }) => ({ id, name })));
   });

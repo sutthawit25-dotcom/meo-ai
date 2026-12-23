@@ -111,6 +111,9 @@ export const NEED_ACTIVITIES = {
 export const closer = (label: string): Activity => need('closer', [anim('HAPPY', 'excited', [3200, 3800], { fx: 'sparkle', say: [`ตอนนี้เรา${label}แล้วนะ!`] }), anim('SITTING', 'sit', [2000, 3000])]);
 
 /** A short message from the app itself. `asked`: the owner is waiting for it, so it may wake the cat. */
+/** Dogs say the same things in their own words. */
+export const inDogWords = (text: string): string => text.replaceAll('เหมียว', 'โฮ่ง').replaceAll('เมี้ยว', 'บ๊อก').replaceAll('คร่อก~ คร่อก~', 'หงิง~ หงิง~');
+
 export const announce = (text: string, asked: boolean): Activity => ({ id: 'announce', priority: asked ? Priority.USER : Priority.ASSISTANT, weight: 0, cooldownMs: 0, steps: [anim('TALKING', 'talking', [6000, 6000], { say: [text] })] });
 
 export const callTo = (to: Vec): Activity => user('user_call', [

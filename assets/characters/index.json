@@ -34,5 +34,29 @@
   "name": "แมวส้ม",
   "order": 5,
   "icon": "orange/icon.png"
+ },
+ {
+  "id": "corgi",
+  "name": "คอร์กี้",
+  "order": 10,
+  "icon": "corgi/icon.png"
+ },
+ {
+  "id": "dalmatian",
+  "name": "ดัลเมเชี่ยน",
+  "order": 11,
+  "icon": "dalmatian/icon.png"
+ },
+ {
+  "id": "pomeranian",
+  "name": "ปอม",
+  "order": 12,
+  "icon": "pomeranian/icon.png"
+ },
+ {
+  "id": "golden",
+  "name": "โกลเด้น",
+  "order": 13,
+  "icon": "golden/icon.png"
  }
 ]

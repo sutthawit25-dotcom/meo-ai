@@ -1,5 +1,5 @@
 import { screen, type BrowserWindow, type Rectangle } from 'electron';
-import type { CharacterManifest } from '@shared/character';
+import { nounOf, type CharacterManifest } from '@shared/character';
 import { IPC, type OverlayLayout, type UpdateNote } from '@shared/ipc';
 import { favouriteOf, type FoodId } from '@shared/foods';
 import type { PetView, UserAction, Vec } from '@shared/pet';
@@ -54,6 +54,7 @@ export class PetController {
       canMove: () => !this.settings.get().locked,
       canSpeak: () => this.settings.get().speech,
       name: () => this.name(),
+      species: () => this.manifest.species,
       owner: () => this.ownerNearby(),
       need: () => this.care.need(now()),
       weigh: (activity) => this.care.weigh(activity),
@@ -189,6 +190,8 @@ export class PetController {
 
   /** Lets the cat pass on a message from the app. */
   announce(text: string, asked = false): void { this.brain.announce(text, asked, now()); }
+
+  get noun(): string { return nounOf(this.manifest.species); }
 
   name(): string { return this.settings.get().names[this.manifest.id] ?? this.manifest.name; }
 

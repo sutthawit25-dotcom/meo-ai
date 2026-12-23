@@ -29,7 +29,7 @@ export class NameWindow {
   open(): void {
     this.win?.close(); // always start from the cat that is on screen now
     const win = new BrowserWindow({
-      width: 340, height: 210, useContentSize: true, show: false, title: 'ตั้งชื่อแมว', backgroundColor: '#fff6e6',
+      width: 340, height: 210, useContentSize: true, show: false, title: 'ตั้งชื่อ', backgroundColor: '#fff6e6',
       resizable: false, maximizable: false, minimizable: false, fullscreenable: false, alwaysOnTop: true, autoHideMenuBar: true,
       webPreferences: { preload: join(import.meta.dirname, '../preload/index.cjs'), contextIsolation: true, sandbox: true, nodeIntegration: false, spellcheck: false },
     });

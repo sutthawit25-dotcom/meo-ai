@@ -53,8 +53,9 @@ export class PetTray {
     const set = (patch: Partial<Settings>) => () => this.settings.set(patch);
     const toggle = (label: string, key: BooleanKey): MenuItemConstructorOptions => ({ label, type: 'checkbox', checked: s[key], click: set({ [key]: !s[key] }) });
     const can = s.visible && !s.paused;
+    const pet = this.controller.noun;
     const settings: MenuItemConstructorOptions[] = [
-      { label: 'ขนาดแมว', submenu: PET_SCALES.map((v) => ({ label: `${v}x`, type: 'radio' as const, checked: s.scale === v, click: set({ scale: v }) })) },
+      { label: `ขนาด${pet}`, submenu: PET_SCALES.map((v) => ({ label: `${v}x`, type: 'radio' as const, checked: s.scale === v, click: set({ scale: v }) })) },
       { label: 'พื้นที่เดิน', submenu: [
         { label: 'ด้านล่างของจอ', type: 'radio', checked: s.roam === 'bottom', click: set({ roam: 'bottom' }) },
         { label: 'ทั้งจอ', type: 'radio', checked: s.roam === 'full', click: set({ roam: 'full' }) },
@@ -65,20 +66,20 @@ export class PetTray {
       { type: 'separator' },
       toggle('อยู่บนสุดเสมอ', 'alwaysOnTop'),
       ...(DesktopWatcher.supported ? [toggle('ซ่อนเองตอนเต็มจอ', 'hideInFullscreen')] : []),
-      toggle('โหมดไม่ใช้การ์ดจอ (เมื่อไม่เห็นแมว)', 'softwareDrawing'),
-      toggle('คลิกทะลุตัวแมว', 'clickThrough'),
-      toggle('ให้แมวพูดได้', 'speech'),
+      toggle(`โหมดไม่ใช้การ์ดจอ (เมื่อไม่เห็น${pet})`, 'softwareDrawing'),
+      toggle(`คลิกทะลุตัว${pet}`, 'clickThrough'),
+      toggle(`ให้${pet}พูดได้`, 'speech'),
       ...(canAutostart() ? [toggle('เปิดเองเมื่อเปิดคอม', 'startWithComputer')] : []),
       ...(Updater.supported() ? [{ type: 'separator' } as const, toggle('เช็กอัปเดตให้อัตโนมัติ', 'checkUpdates'), this.checkItem()] : []),
     ];
     return Menu.buildFromTemplate([
       ...this.updateItems(),
-      { label: s.visible ? 'ซ่อนแมว' : 'แสดงแมว', click: set({ visible: !s.visible }) },
-      { label: 'หาแมวไม่เจอ? เรียกกลับมา', click: this.rescue },
-      { label: s.paused ? 'ให้แมวเล่นต่อ' : 'พักแมวไว้ก่อน', click: set({ paused: !s.paused }) },
+      { label: `${s.visible ? 'ซ่อน' : 'แสดง'}${pet}`, click: set({ visible: !s.visible }) },
+      { label: `หา${pet}ไม่เจอ? เรียกกลับมา`, click: this.rescue },
+      { label: s.paused ? `ให้${pet}เล่นต่อ` : `พัก${pet}ไว้ก่อน`, click: set({ paused: !s.paused }) },
       { label: 'เรียกมาหาเมาส์', enabled: can && !s.locked, click: () => this.controller.callToCursor() },
       { type: 'separator' },
-      { label: 'เล่นกับแมว', enabled: can, submenu: [
+      { label: `เล่นกับ${pet}`, enabled: can, submenu: [
         { label: 'ลูบหัว', click: () => this.controller.act('pet') },
         { label: 'ให้อาหาร', submenu: FOOD_IDS.map((id) => ({ label: id === favouriteOf(s.character) ? `${FOODS[id].name} ♥` : FOODS[id].name, click: () => this.controller.feed(id) })) },
         { label: 'เล่นไหมพรม', click: () => this.controller.act('play') },
@@ -86,7 +87,7 @@ export class PetTray {
         { label: 'ให้นอน', click: () => this.controller.act('sleep') },
         { label: 'ปลุก', click: () => this.controller.act('wake') },
       ] },
-      { label: `ตั้งชื่อแมว (${this.controller.name()})…`, click: () => this.askName() },
+      { label: `ตั้งชื่อ${pet} (${this.controller.name()})…`, click: () => this.askName() },
       { label: 'ตั้งค่า', submenu: settings },
       { type: 'separator' },
       { label: 'ออกจาก MEO AI', click: () => app.quit() },

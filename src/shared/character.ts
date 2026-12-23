@@ -46,6 +46,7 @@ export const characterManifestSchema = z
   .object({
     id: z.string().regex(/^[\w-]+$/),
     name: z.string().min(1),
+    species: z.enum(['cat', 'dog']).default('cat'),
     version: z.number().int(),
     /** Position in the cat picker. */
     order: z.number().default(100),
@@ -82,6 +83,9 @@ export const characterManifestSchema = z
   });
 
 export type CharacterManifest = z.infer<typeof characterManifestSchema>;
+export type Species = CharacterManifest['species'];
+/** What to call it in menus. */
+export const nounOf = (species: Species): string => (species === 'dog' ? 'หมา' : 'แมว');
 export type AnimationDef = CharacterManifest['animations'][string];
 
 /** assets/accessories/<id>/accessory.json: drawn on an anchor, so animations never change. */

@@ -3,7 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <meta name="description" content="แมวพิกเซล 6 ตัวที่อาศัยอยู่บนหน้าจอคอมของคุณ" />
+    <meta name="description" content="แมว 6 ตัวและหมา 4 ตัวแบบพิกเซลที่อาศัยอยู่บนหน้าจอคอมของคุณ" />
     <title>MEO AI – Your Little Desktop Cat</title>
     <link rel="icon" href="./icons/icon.png" />
     <link rel="stylesheet" href="./web/web.css" />
@@ -12,7 +12,7 @@
     <main>
       <header>
         <h1>MEO</h1>
-        <p class="lead">แมวตัวเล็กที่อยู่บนหน้าจอคอมของคุณ เลือกตัวที่ชอบแล้วลองเล่นตรงนี้ได้เลย</p>
+        <p class="lead">แมวและหมาตัวเล็กที่อยู่บนหน้าจอคอมของคุณ เลือกตัวที่ชอบแล้วลองเล่นตรงนี้ได้เลย</p>
         <p class="get">
           <a class="button primary" id="download" href="https://github.com/sutthawit25-dotcom/meo-ai/releases/latest">ดาวน์โหลดสำหรับ Windows</a>
           <a class="button" href="https://github.com/sutthawit25-dotcom/meo-ai">ดูโค้ดบน GitHub</a>
@@ -23,21 +23,21 @@
         <li><b>ลากตัว</b> เพื่ออุ้ม</li>
         <li><b>คลิกขวา</b> เพื่อให้อาหาร เล่น หรือพาเข้านอน</li>
       </ul>
-      <div class="cats" id="cats" role="group" aria-label="เลือกแมว"></div>
+      <div class="cats" id="cats" role="group" aria-label="เลือกแมวหรือหมา"></div>
       <form class="naming" id="naming">
-        <label for="name">ชื่อแมว</label>
+        <label for="name">ชื่อ</label>
         <input id="name" maxlength="40" autocomplete="off" />
         <button class="button" type="submit">ตั้งชื่อ</button>
       </form>
       <div class="items" id="wear-head" role="group" aria-label="หมวก"></div>
       <div class="items" id="wear-neck" role="group" aria-label="ของที่คอ"></div>
       <p class="controls">
-        <button class="button" id="call" type="button">เรียกแมว</button>
+        <button class="button" id="call" type="button">เรียกมาหา</button>
         <span id="status" role="status">กำลังปลุก MEO…</span>
       </p>
     </main>
     <div id="floor" aria-hidden="true"></div>
-    <iframe id="pet" title="แมว MEO"></iframe>
+    <iframe id="pet" title="MEO"></iframe>
     <script type="module" src="./web/main.ts"></script>
   </body>
 </html>
