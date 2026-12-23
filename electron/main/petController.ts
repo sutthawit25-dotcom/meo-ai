@@ -13,7 +13,7 @@ import type { SettingsStore } from './settingsStore';
 const IDLE_TICK_MS = 100;
 /** The cursor is looked at often while it is close to the cat, and seldom while it is far away. */
 const CURSOR_NEAR_MS = 15;
-const CURSOR_FAR_MS = 60;
+const CURSOR_FAR_MS = 30;
 const NEAR = 160;
 /** Suspended, but someone is moving the mouse: the computer is clearly in use again. */
 const WAKE_CHECK_MS = 1000;

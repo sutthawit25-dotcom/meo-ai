@@ -21,9 +21,15 @@ jobs:
           cd ../before && npm ci && node node_modules/electron/install.js && npx electron-vite build
       - run: node tests/windows/clicks.mjs ../before before
         continue-on-error: true
-        timeout-minutes: 12
+        timeout-minutes: 8
       - run: node tests/windows/clicks.mjs . now
         continue-on-error: true
-        timeout-minutes: 12
+        timeout-minutes: 8
+      - run: node tests/windows/clicks.mjs ../before before trouble
+        continue-on-error: true
+        timeout-minutes: 4
+      - run: node tests/windows/clicks.mjs . now trouble
+        continue-on-error: true
+        timeout-minutes: 4
       - run: Get-Content windows-clicks.txt
         shell: pwsh
