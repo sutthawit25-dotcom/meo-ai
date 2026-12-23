@@ -1,7 +1,7 @@
 {
  "id": "ribbon",
  "name": "โบว์ผม",
- "order": 10,
+ "order": 11,
  "image": "image.png",
  "anchor": "head",
  "origin": {

@@ -1,7 +1,7 @@
 {
  "id": "scarf",
  "name": "ผ้าพันคอแดง",
- "order": 12,
+ "order": 13,
  "image": "image.png",
  "anchor": "neck",
  "origin": {

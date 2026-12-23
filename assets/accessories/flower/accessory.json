@@ -1,7 +1,7 @@
 {
  "id": "flower",
  "name": "ดอกไม้ทัดหู",
- "order": 9,
+ "order": 10,
  "image": "image.png",
  "anchor": "head",
  "origin": {

@@ -2,7 +2,7 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { inflateSync } from 'node:zlib';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { characterManifestSchema, REQUIRED_ANIMATIONS } from '@shared/character';
+import { characterManifestSchema, REQUIRED_ANIMATIONS, viewOf } from '@shared/character';
 import { listCharacters, loadCharacter } from '../electron/main/characterLoader';
 import { assets, readMeo } from './helpers';
 
@@ -36,6 +36,14 @@ function decode(file: string) {
 }
 
 const ids = readdirSync(join(assets, 'characters'), { withFileTypes: true }).filter((e) => e.isDirectory()).map((e) => e.name);
+
+describe('which side of a hat is shown', () => {
+  it('follows the way the head is drawn, eyelid sheets included', () => {
+    expect(['idle', 'groom', 'walk_down', 'look_around'].map(viewOf)).toEqual([undefined, undefined, undefined, undefined]);
+    expect(['walk_right', 'walk_left_half', 'run', 'stand', 'jump'].map(viewOf)).toEqual(['side', 'side', 'side', 'side', 'side']);
+    expect(viewOf('walk_up')).toBe('back');
+  });
+});
 
 describe('cat picker', () => {
   it('lists every cat once, MEO first, and the web list matches', () => {
@@ -93,6 +101,8 @@ describe.each(ids)('%s sprite sheets', (id) => {
     const b = loadCharacter(assets, id);
     expect(Object.keys(b.images).length).toBeGreaterThanOrEqual(22);
     expect(b.accessories.map((a) => a.def.id)).toEqual(JSON.parse(readFileSync(join(assets, 'accessories/index.json'), 'utf8')));
+    for (const { def, views } of b.accessories) expect(Object.keys(views), def.id).toEqual(Object.keys(def.views));
+    expect(b.accessories.find((a) => a.def.id === 'cap')!.views).toMatchObject({ side: expect.stringContaining('data:image/png'), back: expect.stringContaining('data:image/png') });
     for (const slot of ['head', 'neck']) expect(b.accessories.filter((a) => a.def.anchor === slot).length).toBeGreaterThan(8);
     expect(existsSync(join(assets, 'icons/icon.ico'))).toBe(true);
   });

@@ -85,6 +85,8 @@ export type CharacterManifest = z.infer<typeof characterManifestSchema>;
 export type AnimationDef = CharacterManifest['animations'][string];
 
 /** assets/accessories/<id>/accessory.json: drawn on an anchor, so animations never change. */
+const accessoryView = z.object({ image: file, origin: point });
+
 export const accessorySchema = z.object({
   id: z.string().regex(/^[\w-]+$/),
   name: z.string().min(1),
@@ -94,8 +96,17 @@ export const accessorySchema = z.object({
   /** Pixel inside the image that is placed on the anchor. */
   origin: point,
   hideIn: z.array(z.string()).default([]),
+  /** Other sides of things that are not the same all round. 'side' is drawn facing right. */
+  views: z.object({ side: accessoryView, back: accessoryView }).partial().default({}),
 });
 export type Accessory = z.infer<typeof accessorySchema>;
+export type AccessoryView = 'side' | 'back';
+
+const SIDE = ['walk_left', 'walk_right', 'run', 'stand', 'jump', 'stretch'];
+const inFamily = (animation: string, names: readonly string[]): boolean => names.some((n) => animation === n || animation.startsWith(`${n}_`));
+/** Which side of the head an animation shows; undefined is the front. Eyelid sheets such as walk_right_half count too. */
+export const viewOf = (animation: string): AccessoryView | undefined => (inFamily(animation, SIDE) ? 'side' : inFamily(animation, ['walk_up']) ? 'back' : undefined);
+export const isHidden = (def: Accessory, animation: string): boolean => inFamily(animation, def.hideIn);
 
 /** One entry of the cat picker. */
 export interface CharacterInfo { id: string; name: string; icon: string }
@@ -104,7 +115,7 @@ export interface CharacterBundle {
   manifest: CharacterManifest;
   /** Relative file name -> data URL. */
   images: Record<string, string>;
-  accessories: { def: Accessory; image: string }[];
+  accessories: { def: Accessory; image: string; views: Partial<Record<AccessoryView, string>> }[];
   /** Pictures of each food: inside the bowl, and for menus. */
   foods: Record<FoodId, { bowl: string; icon: string }>;
 }

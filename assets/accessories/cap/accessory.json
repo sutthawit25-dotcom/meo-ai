@@ -1,0 +1,28 @@
+{
+ "id": "cap",
+ "name": "หมวกแก๊ปดำชมพู",
+ "order": 9,
+ "image": "image.png",
+ "anchor": "head",
+ "origin": {
+  "x": 11,
+  "y": 13
+ },
+ "hideIn": [],
+ "views": {
+  "side": {
+   "image": "side.png",
+   "origin": {
+    "x": 10,
+    "y": 10
+   }
+  },
+  "back": {
+   "image": "back.png",
+   "origin": {
+    "x": 12,
+    "y": 8
+   }
+  }
+ }
+}

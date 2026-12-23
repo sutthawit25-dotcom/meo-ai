@@ -1,7 +1,7 @@
 {
  "id": "medal",
  "name": "เหรียญรางวัล",
- "order": 19,
+ "order": 20,
  "image": "image.png",
  "anchor": "neck",
  "origin": {

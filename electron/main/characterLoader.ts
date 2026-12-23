@@ -1,13 +1,13 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { accessorySchema, characterManifestSchema, type Accessory, type CharacterBundle, type CharacterInfo } from '@shared/character';
+import { accessorySchema, characterManifestSchema, type CharacterBundle, type CharacterInfo } from '@shared/character';
 import { FOOD_IDS, foodFiles } from '@shared/foods';
 
 const dataUrl = (file: string): string => `data:image/png;base64,${readFileSync(file).toString('base64')}`;
 const json = (file: string): unknown => JSON.parse(readFileSync(file, 'utf8'));
 
 function loadAccessories(root: string): CharacterBundle['accessories'] {
-  const found: { def: Accessory; image: string }[] = [];
+  const found: CharacterBundle['accessories'] = [];
   let entries: string[] = [];
   try {
     entries = readdirSync(root, { withFileTypes: true }).filter((e) => e.isDirectory()).map((e) => e.name);
@@ -17,7 +17,8 @@ function loadAccessories(root: string): CharacterBundle['accessories'] {
   for (const name of entries) {
     try {
       const def = accessorySchema.parse(json(join(root, name, 'accessory.json')));
-      found.push({ def, image: dataUrl(join(root, name, def.image)) });
+      const views = Object.fromEntries(Object.entries(def.views).map(([view, { image }]) => [view, dataUrl(join(root, name, image))]));
+      found.push({ def, image: dataUrl(join(root, name, def.image)), views });
     } catch (error) {
       console.warn(`[assets] skipped accessory "${name}":`, error);
     }

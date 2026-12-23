@@ -1,7 +1,7 @@
 {
  "id": "tie",
  "name": "เนกไท",
- "order": 15,
+ "order": 16,
  "image": "image.png",
  "anchor": "neck",
  "origin": {

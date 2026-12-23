@@ -5,7 +5,8 @@ from PIL import Image
 OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 'assets', 'accessories')
 PAL = {'R': (222, 74, 74), 'r': (170, 46, 58), 'P': (250, 170, 184), 'p': (232, 120, 148), 'Y': (252, 214, 102), 'y': (218, 156, 54), 'W': (255, 252, 244), 'w': (222, 214, 210),
        'B': (112, 162, 226), 'b': (72, 112, 184), 'G': (124, 196, 112), 'g': (78, 146, 84), 'V': (146, 104, 194), 'v': (100, 68, 148), 'N': (70, 64, 84), 'n': (46, 42, 58),
-       'O': (240, 156, 72), 'o': (200, 112, 48), 'T': (232, 200, 140), 't': (196, 156, 96), 'K': (10, 8, 8)}
+       'O': (240, 156, 72), 'o': (200, 112, 48), 'T': (232, 200, 140), 't': (196, 156, 96), 'K': (10, 8, 8),
+       'H': (236, 36, 118), 'h': (182, 18, 88), 'q': (252, 112, 168), 'D': (46, 42, 52), 'd': (28, 25, 34), 'e': (82, 76, 92)}
 # id: name, slot, row of the picture that rests on the anchor, picture
 ART = {
  'party-hat': ('หมวกปาร์ตี้', 'head', -1, '''
@@ -103,6 +104,24 @@ NNNNNNNNYNNNNNNNNN
 GGPPGKGGGGGKGPPgg
 GGGGGGKKKKKGGGGgg
 gGGGGGGGGGGGGGggg'''),
+ 'cap': ('หมวกแก๊ปดำชมพู', 'head', -5, '''
+.........HH.........
+......eeDDDDDd......
+....eDDDDDDDDDDd....
+...eDDDDDDDDDDDDd...
+..eDDDDHHDDHHDDDDd..
+..eDDDDHHDDHHDDDDd..
+.eDDDHHDDDDDDHHDDDd.
+.DDDDHHDHHHHDHHDDdd.
+.DDDDDDHHHHHHDDDDdd.
+.DDDDDDHHHHHHDDDDdd.
+.DDDDDDDDDDDDDDDDdd.
+.DDDKKKKKKKKKKKKddd.
+.dKKqqqqHHHHHHHHKKd.
+..KqqHHHHHHHHHHHHK..
+..HHHHHHHHHHHHHHhh..
+...hHHHHHHHHHHhhh...
+.....hhhhhhhhhh.....'''),
  'flower': ('ดอกไม้ทัดหู', 'head', -1, '''
 ..PPP...
 .PPPPP..
@@ -205,9 +224,39 @@ vVV..........Vv
 ....YYy.Yyy....
 ....Y.....y....'''),
 }
-index = []
-for order, (k, v) in enumerate(ART.items()):
-    name, slot, anchor, art = v[:4]; shift = v[4] if len(v) > 4 else 0
+# Things that look different from the side (drawn facing right) or from behind: picture, resting row, shift to the left
+VIEWS = {
+ 'cap': {
+  'side': ('''
+........HH................
+.....eeDDDDDd.............
+...eeDDDDDDDDDd...........
+..eDDDDDDDDDDDDd..........
+.eDDDDDDDDDDHDHDd.........
+.eDDDDDDDDDHDDDHd.........
+eDDDDDDDDDDDHHHDd.........
+DDDDDDDDDDDHHHHHd.........
+DDDDDDDDDDDDDDDDdd........
+DDDDDDDDDDDDDDDHHHHHHH....
+dDDDDDDDDDDHHHHqqqHHHHHHh.
+.ddddddddHHHHHHHHHHHHHHHhh
+...........hhhhhhhhhhhhhh.''', -4, 4),
+  'back': ('''
+..........HH..........
+.......eeDDDDDd.......
+.....eDDDDDDDDDDd.....
+....eDDDDDDDDDDDDd....
+...eDDDDDDDDDDDDDDd...
+...eDDDDDDDDDDDDDDd...
+..eDDDDDDDDDDDDDDDDd..
+..DDDDDDDDDDDDDDDDdd..
+..DDDDDDdddddDDDDDdd..
+..DDDDDd.....dDDDDdd..
+..dDDDDHHHHHHHDDDddd..''', -4, 0)},
+}
+
+
+def draw(art):
     rows = art.strip('\n').split('\n'); w = max(map(len, rows)); h = len(rows)
     a = np.zeros((h + 2, w + 2, 4), 'uint8')
     for y, r in enumerate(rows):
@@ -215,11 +264,20 @@ for order, (k, v) in enumerate(ART.items()):
             if c != '.': a[y + 1, x + 1] = (*PAL[c], 255)
     solid = a[..., 3] > 0; edge = np.zeros_like(solid)
     for ax, d in ((0, 1), (0, -1), (1, 1), (1, -1)): edge |= np.roll(solid, d, ax)
-    a[edge & ~solid] = (*PAL['K'], 255)
+    a[edge & ~solid] = (*PAL['K'], 255); return a, w, h
+
+
+index = []
+for order, (k, v) in enumerate(ART.items()):
+    name, slot, anchor, art = v[:4]; shift = v[4] if len(v) > 4 else 0
+    a, w, h = draw(art)
     d = os.path.join(OUT, k); os.makedirs(d, exist_ok=True); Image.fromarray(a).save(os.path.join(d, 'image.png'))
     oy = (h + 1 + anchor) if slot == 'head' else anchor + 1
     hide = [] if slot == 'head' else ['walk_up', 'sleep', 'dragged', 'eating', 'drink']
-    json.dump(dict(id=k, name=name, order=order, image='image.png', anchor=slot, origin=dict(x=(w + 2) // 2 - shift, y=oy), hideIn=hide), open(os.path.join(d, 'accessory.json'), 'w'), ensure_ascii=False, indent=1)
+    views = {}
+    for view, (picture, rest, left) in VIEWS.get(k, {}).items():
+        va, vw, vh = draw(picture); Image.fromarray(va).save(os.path.join(d, view + '.png')); views[view] = dict(image=view + '.png', origin=dict(x=(vw + 2) // 2 - left, y=vh + 1 + rest))
+    json.dump(dict(id=k, name=name, order=order, image='image.png', anchor=slot, origin=dict(x=(w + 2) // 2 - shift, y=oy), hideIn=hide, **(dict(views=views) if views else {})), open(os.path.join(d, 'accessory.json'), 'w'), ensure_ascii=False, indent=1)
     index.append(k)
 json.dump(index, open(os.path.join(OUT, 'index.json'), 'w'), indent=1)
 print(len(index), 'accessories')

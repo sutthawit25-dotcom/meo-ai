@@ -27,7 +27,8 @@ export async function loadBundle(base: string, id: string): Promise<CharacterBun
   const ids = z.array(z.string()).parse(await json(`${base}accessories/index.json`));
   const accessories = await Promise.all(ids.map(async (id) => {
     const def = accessorySchema.parse(await json(`${base}accessories/${id}/accessory.json`));
-    return { def, image: `${base}accessories/${id}/${def.image}` };
+    const url = (image: string): string => `${base}accessories/${id}/${image}`;
+    return { def, image: url(def.image), views: Object.fromEntries(Object.entries(def.views).map(([view, { image }]) => [view, url(image)])) };
   }));
   const foods = Object.fromEntries(FOOD_IDS.map((food) => {
     const { bowl, icon } = foodFiles(food);

@@ -22,6 +22,7 @@ export class CharacterSheets {
     private readonly bundle: CharacterBundle,
     private readonly sheets: Map<string, Sheet>,
     readonly fx: Map<string, Texture>,
+    /** By id, or id/view for the other sides. */
     readonly accessories: Map<string, Texture>,
     readonly foods: Map<string, Texture>,
   ) {}
@@ -38,7 +39,7 @@ export class CharacterSheets {
     const [sheetImages, fxImages, outfitImages, foodImages] = await Promise.all([
       Promise.all(Object.values(manifest.animations).map((a) => load(a.sheet, images[a.sheet]!))),
       Promise.all(Object.entries(manifest.fx).map(([name, f]) => load(name, images[f.file]!))),
-      Promise.all(bundle.accessories.map(({ def, image }) => load(def.id, image))),
+      Promise.all(bundle.accessories.flatMap(({ def, image, views }) => [load(def.id, image), ...Object.entries(views).map(([view, src]) => load(`${def.id}/${view}`, src))])),
       Promise.all(Object.entries(bundle.foods).map(([id, { bowl }]) => load(id, bowl))),
     ]);
     const bySheet = new Map(sheetImages);

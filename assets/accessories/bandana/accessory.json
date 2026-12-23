@@ -1,7 +1,7 @@
 {
  "id": "bandana",
  "name": "ผ้าพันคอฟ้า",
- "order": 13,
+ "order": 14,
  "image": "image.png",
  "anchor": "neck",
  "origin": {

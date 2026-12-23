@@ -1,6 +1,6 @@
 import 'pixi.js/unsafe-eval'; // lets Pixi run under a CSP without eval
 import { Application, Container, Graphics, Sprite } from 'pixi.js';
-import type { CharacterBundle } from '@shared/character';
+import { isHidden, viewOf, type CharacterBundle } from '@shared/character';
 import type { OverlayLayout } from '@shared/ipc';
 import type { PetView } from '@shared/pet';
 import { AnimationPlayer, type FrameRef } from './animationPlayer';
@@ -215,11 +215,16 @@ export class PetStage {
     for (const [slot, id] of [['head', this.layout.hat], ['neck', this.layout.neck]] as const) {
       const sprite = this.outfit[slot];
       const def = this.bundle.accessories.find((a) => a.def.id === id && a.def.anchor === slot)?.def;
-      sprite.visible = def !== undefined && !def.hideIn.some((hidden) => animation === hidden || animation.startsWith(`${hidden}_`));
+      sprite.visible = def !== undefined && !isHidden(def, animation);
       if (!def || !sprite.visible) continue;
       const [x, y] = anchors[slot];
-      sprite.texture = this.sheets.accessories.get(def.id)!;
-      sprite.pivot.set(def.origin.x, def.origin.y);
+      const view = viewOf(animation);
+      const other = view && def.views[view];
+      sprite.texture = this.sheets.accessories.get(other ? `${def.id}/${view}` : def.id)!;
+      const pivot = other ? other.origin : def.origin;
+      sprite.pivot.set(pivot.x, pivot.y);
+      // Side pictures look right; some sheets, such as walk_left, are drawn looking left.
+      sprite.scale.x = other && this.bundle.manifest.animations[animation]!.facing === 'left' ? -1 : 1;
       sprite.position.set(x - origin.x, y - origin.y);
     }
   }

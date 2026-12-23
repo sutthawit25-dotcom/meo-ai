@@ -1,7 +1,7 @@
 {
  "id": "bowtie",
  "name": "หูกระต่าย",
- "order": 18,
+ "order": 19,
  "image": "image.png",
  "anchor": "neck",
  "origin": {

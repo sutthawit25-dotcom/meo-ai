@@ -1,7 +1,7 @@
 {
  "id": "collar",
  "name": "ปลอกคอป้ายทอง",
- "order": 14,
+ "order": 15,
  "image": "image.png",
  "anchor": "neck",
  "origin": {
