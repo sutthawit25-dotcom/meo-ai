@@ -333,7 +333,7 @@ def meo_side(lid=None):
     p[oy + 38:, ox + 47:] = 0; p[oy + 37:, :ox + 8] = 0; arch(p, oy + 43, ox + 10, ox + 46)
     m = (YY > oy + 30) & (XX < ox + 16) & (p[..., 3] > 0) & (p[..., :3].astype(int).sum(-1) > 620); p[m] = COLOURS[0]; q = (YY > oy + 30) & (XX < ox + 16) & (p[..., 3] > 0) & (p[..., 0] > 175); p[q] = COLOURS[0]   # haunch in coat colour
     from moves import chest
-    p = chest(p, (ox + 43, oy + 37), (9.5, 9.5), COLOURS[1], oy + 32)
+    p = chest(p, (ox + 43, oy + 37), (9.5, 9.5), COLOURS[1], oy + 32, hip=ox + 43)
     return p, [(ox + 43, oy + 36), (ox + 14, oy + 36), (ox + 44, oy + 38), (ox + 19, oy + 37)], oy + 35
 
 

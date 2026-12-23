@@ -47,10 +47,15 @@ def arm(px, a, b, upper, sock, r=4.0, elbow=0.0, sock_len=6.5):
     return px
 
 
-def chest(p, centre, radii, colour, below, clean=0.0):
-    """Fills the breast between chin and forelegs, so the neck runs into the legs as in the reference."""
+def chest(p, centre, radii, colour, below, clean=0.0, hip=None):
+    """Fills the breast between chin and forelegs, so the neck runs into the legs as in the reference.
+    hip: column of the foreleg. The breast ends in a straight slope just in front of it, so it never bulges over the leg."""
     XX, YY = B.XX, B.YY; cx, cy = centre; rx, ry = radii
     d = np.hypot((XX - cx) / rx, (YY - cy) / ry); m = (d <= 1) & (YY > below)
+    if hip is not None:
+        u = np.clip((YY - below) / max(1.0, cy + ry - below), 0, 1); front = hip + 7.4 - 1.6 * u
+        m &= XX <= front; p[(YY > below + 1) & (XX > front) & (XX > cx)] = 0          # also trims fur that already stood out
+        m |= (XX > cx - 2) & (XX <= front) & (YY > below) & (YY <= cy + ry)
     clear = p[..., 3] == 0; line = (p[..., :3].astype(int).sum(-1) < 200) & (p[..., 3] > 0) & (YY > below + 2) & (XX > cx - 3)
     solid = (p[..., 3] > 0) | m; inner = nd.binary_erosion(np.pad(solid, 1), nd.generate_binary_structure(2, 1))[1:-1, 1:-1]
     p[m & (clear | line)] = colour

@@ -134,7 +134,7 @@ class Cat:
         yc, hind, front, hy, (cx, cy) = self.c['walk']; ox, oy = pose('walk').o; p = self.face('walk', lids)
         p[oy + cy:, ox + cx:] = 0; p[(YY > oy + hy - 9) & (XX < ox + hind - 7 + (YY - oy - hy + 9) * .7)] = 0; B.arch(p, oy + yc, ox + hind, ox + front)
         nx, ny = self.c['meta']['walk'][2]; pale = self.c.get('chest', c_(self)[1]); z = hy - 2
-        p = chest(p, (ox + front + self.c.get('bulge', 1), oy + (ny + hy) / 2 + 2), self.c.get('breast', (9, 9.5)), pale, oy + ny - 2, clean=self.c.get('clean', .84 if 'chest' in self.c else 0))
+        p = chest(p, (ox + front + self.c.get('bulge', 1), oy + (ny + hy) / 2 + 2), self.c.get('breast', (9, 9.5)), pale, oy + ny - 2, clean=self.c.get('clean', .84 if 'chest' in self.c else 0), hip=ox + front - 1)
         return p, [(ox + front - 1, oy + z), (ox + hind + 3, oy + z), (ox + front + 1, oy + z + 1), (ox + hind + 8, oy + z + 1)], oy + hy - 4
 
     def walk(self, lids=None):
