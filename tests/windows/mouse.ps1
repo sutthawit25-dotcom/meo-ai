@@ -13,12 +13,15 @@ public static class M {
   [DllImport("user32.dll", CharSet=CharSet.Unicode)] static extern int GetWindowText(IntPtr h, System.Text.StringBuilder s, int n);
   [DllImport("user32.dll", CharSet=CharSet.Unicode)] static extern IntPtr FindWindow(string c, string t);
   [DllImport("user32.dll")] static extern bool SetWindowPos(IntPtr h, IntPtr after, int x, int y, int w, int g, uint f);
+  [DllImport("dwmapi.dll")] static extern int DwmGetWindowAttribute(IntPtr h, int a, out int v, int n);
+  [DllImport("user32.dll")] static extern int GetWindowLong(IntPtr h, int i);
   [StructLayout(LayoutKind.Sequential)] public struct R { public int L, T, Ri, B; }
   // Which of the two is in front at this spot, whatever lets the mouse through.
   static string Front(int x, int y) { R r; var s = new System.Text.StringBuilder(99);
     for (var h = GetTopWindow(IntPtr.Zero); h != IntPtr.Zero; h = GetWindow(h, 2)) {
       if (!IsWindowVisible(h) || !GetWindowRect(h, out r) || x < r.L || x >= r.Ri || y < r.T || y >= r.B) continue;
-      s.Length = 0; GetWindowText(h, s, 99); if (s.ToString() == "MEO" || s.ToString() == "CHAT") return s.ToString(); }
+      int c = 0; DwmGetWindowAttribute(h, 14, out c, 4); if (c != 0) continue;
+      s.Length = 0; GetWindowText(h, s, 99); var n = s.ToString(); if (n != "MEO" && (GetWindowLong(h, -20) & 0x20) != 0) continue; if (n != "") return n; }
     return "none"; }
   static string Sink(string how) { var pet = FindWindow(null, "MEO"); return SetWindowPos(pet, how == "bottom" ? (IntPtr)1 : (IntPtr)(-2), 0, 0, 0, 0, 0x13).ToString(); }
   [StructLayout(LayoutKind.Sequential)] public struct P { public int X, Y; }

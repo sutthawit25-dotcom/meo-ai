@@ -64,7 +64,6 @@ export class PetTray {
       toggle('ล็อกตำแหน่ง', 'locked'),
       { label: 'กลับตำแหน่งเริ่มต้น', click: () => this.controller.resetPosition() },
       { type: 'separator' },
-      toggle('อยู่บนสุดเสมอ', 'alwaysOnTop'),
       ...(DesktopWatcher.supported ? [toggle('ซ่อนเองตอนเต็มจอ', 'hideInFullscreen')] : []),
       toggle(`โหมดไม่ใช้การ์ดจอ (เมื่อไม่เห็น${pet})`, 'softwareDrawing'),
       toggle(`คลิกทะลุตัว${pet}`, 'clickThrough'),

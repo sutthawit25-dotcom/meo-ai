@@ -9,6 +9,7 @@ import { createPetWindow, keepOnTop, loadPage } from './petWindow';
 import { SettingsStore } from './settingsStore';
 import { PetTray } from './tray';
 import { DesktopWatcher } from './fullscreen';
+import { FrontKeeper } from './front';
 import { setAutostart } from './autostart';
 import { Updater } from './updater';
 import { Watchdog } from './watchdog';
@@ -37,7 +38,7 @@ async function main(settings: SettingsStore, journal: Journal): Promise<void> {
   if (!characters.some((c) => c.id === settings.get().character)) settings.set({ character: characters[0]?.id ?? 'meo' });
   let bundle = loadCharacter(assetsRoot, settings.get().character);
   session.defaultSession.setSpellCheckerEnabled(false); // would download dictionaries
-  const win = createPetWindow(settings.get().alwaysOnTop);
+  const win = createPetWindow();
   const native = loadNative(win);
   const controller = new PetController(win, bundle.manifest, settings, journal.note);
   followMouse(win, native, controller, journal.note);
@@ -65,7 +66,7 @@ async function main(settings: SettingsStore, journal: Journal): Promise<void> {
   const rescue = (): void => {
     crashes = 0;
     controller.rescue();
-    keepOnTop(win, settings.get().alwaysOnTop);
+    keepOnTop(win);
     win.moveTop();
     void loadPage(win, 'pet').catch((error: unknown) => console.error('[overlay]', error));
   };
@@ -80,8 +81,8 @@ async function main(settings: SettingsStore, journal: Journal): Promise<void> {
   const desktop = new DesktopWatcher(win, native, {
     onFullscreen: (active) => controller.setAside(active),
     onDeaf: () => journal.note('the inner window was hidden, shown again'),
-    onSunk: () => { if (settings.get().alwaysOnTop) keepOnTop(win, true); },
   });
+  const front = new FrontKeeper(win, native, () => controller.awake, journal.note);
 
   settings.onChange((next, prev) => {
     if (next.character !== prev.character) {
@@ -95,7 +96,6 @@ async function main(settings: SettingsStore, journal: Journal): Promise<void> {
     }
     if (next.startWithComputer !== prev.startWithComputer) setAutostart(next.startWithComputer);
     if (next.hideInFullscreen !== prev.hideInFullscreen) desktop.hideInFullscreen(next.hideInFullscreen);
-    if (next.alwaysOnTop !== prev.alwaysOnTop) keepOnTop(win, next.alwaysOnTop);
     if (next.softwareDrawing !== prev.softwareDrawing) {
       app.relaunch(); // can only be chosen before the first window
       app.quit();
@@ -115,7 +115,7 @@ async function main(settings: SettingsStore, journal: Journal): Promise<void> {
     win.webContents.forcefullyCrashRenderer(); // a hanging page cannot simply be reloaded; see render-process-gone
   });
   controller.onResume = () => {
-    keepOnTop(win, settings.get().alwaysOnTop);
+    keepOnTop(win);
     win.webContents.invalidate();
   };
 
@@ -130,6 +130,7 @@ async function main(settings: SettingsStore, journal: Journal): Promise<void> {
   app.on('before-quit', () => {
     watchdog.dispose();
     desktop.dispose();
+    front.dispose();
     updater.dispose();
     controller.dispose();
     settings.flush();
@@ -142,6 +143,7 @@ async function main(settings: SettingsStore, journal: Journal): Promise<void> {
   controller.start();
   controller.applyVisibility();
   desktop.start();
+  front.start();
   desktop.hideInFullscreen(settings.get().hideInFullscreen);
 }
 

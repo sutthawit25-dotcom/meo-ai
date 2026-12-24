@@ -86,7 +86,17 @@ const wm = (code) => main(`(() => { const { BrowserWindow, screen, powerMonitor 
 if (part === 'front') {
 // Writing in a chat program must not leave the cat behind it.
 const front = async () => { const [x, y] = spot(await info()); return mouse(`front ${x} ${y}`); };
-const chat = async (kind) => { const p = spawn('powershell', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', join(import.meta.dirname, 'chat.ps1'), kind], { stdio: 'ignore' }); for (let k = 0; k < 40; k++) { await zz(250); if (Number(await mouse('there'))) break; } await zz(800); return p; };
+const BROWSERS = { chrome: 'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe', edge: 'C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe' };
+const over = async () => { const f = await front(); return f !== 'MEO' && f !== 'none' && f !== 'Program Manager'; };
+const chat = async (kind) => {
+  await wm(`win.hide(); return 1`); await zz(300);
+  const p = BROWSERS[kind]
+    ? spawn(BROWSERS[kind], [`--user-data-dir=${mkdtempSync(join(tmpdir(), kind))}`, '--no-first-run', '--no-default-browser-check', '--window-position=0,0', '--window-size=1020,725', 'data:text/html,<title>CHAT</title><body><textarea style="position:fixed;bottom:0;left:0;width:300px;height:60px">'], { stdio: 'ignore' })
+    : spawn('powershell', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', join(import.meta.dirname, 'chat.ps1'), kind], { stdio: 'ignore' });
+  let there = false; for (let k = 0; k < 60 && !there; k++) { await zz(250); there = await over(); }
+  await zz(1000); say(`${kind}: covers the place of the cat: ${there} (${await front()})`);
+  await wm(`win.showInactive(); return 1`); await zz(700); return p;
+};
 const box = JSON.parse(await wm(`const a = screen.getPrimaryDisplay().workArea; return JSON.stringify([a.x + 60, a.y + a.height - 24])`));
 const type = async () => { await mouse(`to ${box[0]} ${box[1]}`); await zz(150); await mouse('down 1'); await zz(50); await mouse('up 1'); };
 const check = async (what) => { // how long the cat is behind, looking for 4 seconds
@@ -96,16 +106,16 @@ const check = async (what) => { // how long the cat is behind, looking for 4 sec
 };
 await page(`meo.action('sleep')`); await zz(1500);
 await check('nothing else open');
-for (const kind of ['ordinary', 'topmost']) {
+for (const kind of ['ordinary', 'chrome', 'edge', 'topmost']) {
   const p = await chat(kind);
-  await check(`${kind} chat opened`);
-  for (let k = 1; k < 4; k++) { await type(); await check(`${kind} chat, clicked to write, time ${k}`); }
-  await mouse('sink out'); await type(); await check(`${kind} chat, cat thrown out of the top group`);
-  await mouse('sink bottom'); await type(); await check(`${kind} chat, cat thrown to the very back`);
-  await wm(`win.hide(); return 1`); await zz(700); await wm(`win.showInactive(); return 1`); await type(); await check(`${kind} chat, after hiding and showing`);
+  await check(`${kind} opened`);
+  for (let k = 1; k < 4; k++) { await type(); await check(`${kind}, clicked to write, time ${k}`); }
+  await mouse('sink out'); await type(); await check(`${kind}, cat thrown out of the top group`);
+  await mouse('sink bottom'); await type(); await check(`${kind}, cat thrown to the very back`);
+  await wm(`win.hide(); return 1`); await zz(700); await wm(`win.showInactive(); return 1`); await type(); await check(`${kind}, after hiding and showing`);
   await page(`meo.action('wake')`); await zz(300); const [x, y] = spot(await info()); await mouse(`to ${x} ${y}`); await zz(300); const { seq } = (await info()).v; await mouse('down 1'); await zz(60); await mouse('up 1'); await zz(400);
-  say(`${(await info()).v.seq !== seq ? 'ok   ' : 'DEAD '} ${kind} chat, click on the cat above it`); await park(); await page(`meo.action('sleep')`); await zz(1500);
-  p.kill(); await zz(1000);
+  say(`${(await info()).v.seq !== seq ? 'ok   ' : 'DEAD '} ${kind}, click on the cat above it`); await park(); await page(`meo.action('sleep')`); await zz(1500);
+  p.kill(); if (BROWSERS[kind]) spawn('taskkill', ['/f', '/im', kind === 'edge' ? 'msedge.exe' : 'chrome.exe']); await zz(2500);
 }
 }
 if (part === 'after') {

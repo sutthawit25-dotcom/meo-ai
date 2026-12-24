@@ -28,7 +28,6 @@ export const settingsSchema = z.object({
   visible: z.boolean().default(true),
   paused: z.boolean().default(false),
   locked: z.boolean().default(false),
-  alwaysOnTop: z.boolean().default(true),
   /** true = the whole pet ignores the mouse, even its body. */
   clickThrough: z.boolean().default(false),
   speech: z.boolean().default(true),

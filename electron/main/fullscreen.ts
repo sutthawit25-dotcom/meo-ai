@@ -8,8 +8,6 @@ interface Events {
   onFullscreen: (active: boolean) => void;
   /** The window was visible but could not take presses of the mouse; that has just been put right. */
   onDeaf: () => void;
-  /** Windows took the cat out of the "always on top" group, so it is behind other windows now. */
-  onSunk: () => void;
 }
 
 /** Watches what is in front of the cat. Windows only. */
@@ -38,7 +36,6 @@ export class DesktopWatcher {
   private readonly look = (): void => {
     if (this.win.isDestroyed()) return;
     const facts = this.native?.front() ?? null;
-    if (facts && !facts.petOnTop) this.events.onSunk();
     if (this.native?.heal()) this.events.onDeaf();
     if (!this.hiding) return;
     const now = looksFullscreen(facts);
