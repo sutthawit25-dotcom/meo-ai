@@ -6,6 +6,8 @@ const EVERY_MS = 1000;
 interface Events {
   /** A game, film or presentation started or stopped filling the screen the cat is on. */
   onFullscreen: (active: boolean) => void;
+  /** The window was visible but could not take presses of the mouse; that has just been put right. */
+  onDeaf: () => void;
   /** Windows took the cat out of the "always on top" group, so it is behind other windows now. */
   onSunk: () => void;
 }
@@ -37,6 +39,7 @@ export class DesktopWatcher {
     if (this.win.isDestroyed()) return;
     const facts = this.native?.front() ?? null;
     if (facts && !facts.petOnTop) this.events.onSunk();
+    if (this.native?.heal()) this.events.onDeaf();
     if (!this.hiding) return;
     const now = looksFullscreen(facts);
     // Two looks in a row must agree, so a passing splash screen does not make the cat blink.

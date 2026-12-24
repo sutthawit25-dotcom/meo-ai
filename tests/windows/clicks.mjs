@@ -17,7 +17,7 @@ const lag = async (what) => say(`mouse delay ms (median, 95%, worst) ${what}: ${
 if (part === 'clicks') await lag('without MEO');
 
 const data = mkdtempSync(join(tmpdir(), 'meo-'));
-writeFileSync(join(data, 'settings.json'), JSON.stringify({ hideInFullscreen: false, position: { x: 500, y: 600 } }));
+writeFileSync(join(data, 'settings.json'), JSON.stringify({ hideInFullscreen: part === 'after', position: { x: 500, y: 600 } }));
 const exe = join(resolve(dir), 'node_modules', 'electron', 'dist', 'electron.exe');
 const app = spawn(exe, [resolve(dir), `--user-data-dir=${data}`, '--remote-debugging-port=9333', '--inspect=9334'], { stdio: ['ignore', 'pipe', 'pipe'] });
 let log = ''; app.stdout.on('data', (d) => { log += d; }); app.stderr.on('data', (d) => { log += d; });
@@ -100,18 +100,13 @@ const healthy = async (what) => {
 };
 const wm = (code) => main(`(() => { const { BrowserWindow, screen, powerMonitor } = process.getBuiltinModule('module').createRequire(process.execPath)('electron'); const win = BrowserWindow.getAllWindows().find((w) => w.getTitle() === 'MEO'); ${code} })()`);
 const cat = async () => spot(await info());
-const inner = async (show = '') => JSON.stringify(await wm(`return process.getBuiltinModule('module').createRequire(process.execPath)(${JSON.stringify(join(resolve(dir), 'native', 'foreground.node'))}).inner(win.getNativeWindowHandle()${show})`));
-if (process.env.HIDE) {
-  const fresh = async () => { await main(`(() => { const { app } = process.getBuiltinModule('module').createRequire(process.execPath)('electron'); return 1; })()`); };
-  say(`inner at the start ${await inner()}`); await healthy('starting');
-  await wm(`win.webContents.setBackgroundThrottling(true); win.hide(); return 1`); await zz(1500); say(`hidden ${await inner()}`); await wm(`win.showInactive(); win.webContents.setBackgroundThrottling(false); return 1`); await zz(500); say(`shown ${await inner()}`); await healthy('hide and show, throttling allowed while hidden');
-  await wm(`win.hide(); return 1`); await zz(1500); say(`hidden ${await inner()}`); await wm(`win.showInactive(); return 1`); await zz(500); say(`shown ${await inner()}`);
-  say(`put right by hand ${await inner(', Buffer.alloc(1)')}`); await healthy('hide and show, inner window shown by hand');
-  await wm(`win.hide(); return 1`); await zz(1500); await wm(`win.showInactive(); return 1`); await zz(500); await healthy('plain hide and show');
-  say(`${await inner()}`);
-  await wm(`win.webContents.setBackgroundThrottling(true); win.webContents.setBackgroundThrottling(false); return 1`); await zz(500); say(`throttling on and off ${await inner()}`); await healthy('throttling on and off afterwards');
-} else {
 await healthy('starting');
+await wm(`win.hide(); return 1`); await zz(1500); await wm(`win.showInactive(); return 1`); await zz(1200); await healthy('hiding and showing the window behind its back');
+for (let k = 1; k < 4; k++) {
+  await wm(`globalThis.__film = new BrowserWindow({ frame: false, fullscreen: true, backgroundColor: '#203040' }); globalThis.__film.setAlwaysOnTop(true); return 1`); await zz(5000);
+  const gone = !(await wm(`return win.isVisible()`)); await wm(`globalThis.__film.destroy(); return 1`); await zz(4000);
+  await healthy(`a full screen film (${gone ? 'hidden meanwhile' : 'NOT hidden'}), time ${k}`);
+}
 await menu(); await press('เปลี่ยน'); await press('เมนคูน'); await zz(2500); await healthy('choosing another cat');
 await menu(); await press('เปลี่ยน'); await press('ดัลเมเชี่ยน'); await zz(2500); await healthy('choosing a dog');
 await menu(); await press('เล่น'); await zz(6000); await healthy('play in the menu');
@@ -131,7 +126,6 @@ await menu(); await zz(8500); await healthy('a menu that closes by itself');
 { await wm(`screen.emit('display-metrics-changed', {}, screen.getPrimaryDisplay(), ['workArea']); return 1`); await healthy('a change of display'); }
 { await wm(`win.setAlwaysOnTop(false); return 1`); await zz(2500); await healthy('losing its place on top'); }
 { await page(`meo.askName()`); await zz(2500); await wm(`for (const w of BrowserWindow.getAllWindows()) if (w !== win) w.close(); return 1`); await zz(800); await healthy('giving a name'); }
-}
 }
 if (part === 'held') {
 // Another mouse button is stuck down (a worn switch, mouse or remote control software): the cat must still answer.

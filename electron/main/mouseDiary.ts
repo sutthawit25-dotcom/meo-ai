@@ -13,13 +13,13 @@ const MESSAGES: Record<number, string> = {
 export function followMouse(win: BrowserWindow, native: Native | null, controller: PetController, note: (text: string) => void): void {
   if (!native) return;
   for (const [id, name] of Object.entries(MESSAGES)) win.hookWindowMessage(Number(id), (w) => note(`window: ${name} ${w.readUInt32LE(0).toString(16)}`));
-  let last = '';
+  let last = 0;
   const timer = setInterval(() => {
     if (win.isDestroyed()) return clearInterval(timer);
-    if (!controller.handNear && !last) return;
+    if (!controller.handNear && last === 0) return;
     const hand = controller.handNear ? native.hand() : null;
-    const now = hand ? `buttons ${hand.buttons}${hand.swapped ? ' swapped' : ''} ${hand.onPet ? 'on pet' : 'NOT on pet'} (${hand.className}) ${controller.mouseState}` : '';
-    if (now !== last) note(`hand: ${now || 'left'}`);
-    last = now;
+    const buttons = hand?.buttons ?? 0;
+    if (hand && buttons !== last) note(`hand: buttons ${buttons}${hand.swapped ? ' swapped' : ''} ${hand.onPet ? 'on pet' : 'NOT on pet'} (${hand.className}) ${controller.mouseState}`);
+    last = buttons;
   }, EVERY_MS);
 }

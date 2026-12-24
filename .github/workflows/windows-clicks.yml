@@ -15,5 +15,11 @@ jobs:
         shell: bash
       - run: npx electron-vite build
       - run: node tests/windows/clicks.mjs . now after
-        env: { HIDE: 1 }
+        timeout-minutes: 12
+      - name: The published version, for comparison
+        shell: bash
+        run: |
+          git worktree add ../before "$(cat tests/windows/compare-with)" && cd ../before && npm ci && node node_modules/electron/install.js && npx electron-vite build
+      - run: node tests/windows/clicks.mjs ../before before after
+        continue-on-error: true
         timeout-minutes: 12

@@ -9,9 +9,10 @@ const WRITE_MS = 1000;
 export class Journal {
   private pending: string[] = [];
   private timer: NodeJS.Timeout | null = null;
+  private size = 0;
 
   constructor(private readonly file: string) {
-    try { if (statSync(file).size > MAX_BYTES) renameSync(file, `${file}.old`); } catch { /* the first time */ }
+    try { this.size = statSync(file).size; } catch { /* the first time */ }
   }
 
   note = (text: string): void => {
@@ -25,7 +26,14 @@ export class Journal {
     if (this.pending.length === 0) return;
     const text = `${this.pending.join('\n')}\n`;
     this.pending = [];
-    try { appendFileSync(this.file, text); } catch { /* a full or read-only disk must not stop the cat */ }
+    try {
+      if (this.size > MAX_BYTES) {
+        renameSync(this.file, `${this.file}.old`);
+        this.size = 0;
+      }
+      appendFileSync(this.file, text);
+      this.size += Buffer.byteLength(text);
+    } catch { /* a full or read-only disk must not stop the cat */ }
   };
 
   /** Everything the program complains about ends up here as well. */

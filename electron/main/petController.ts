@@ -45,7 +45,7 @@ export class PetController {
   private layoutKey = '';
   private boundsKey = '';
 
-  constructor(private readonly win: BrowserWindow, private manifest: CharacterManifest, private readonly settings: SettingsStore) {
+  constructor(private readonly win: BrowserWindow, private manifest: CharacterManifest, private readonly settings: SettingsStore, private readonly note: (text: string) => void = () => undefined) {
     const start = this.restorePosition();
     this.care = new PetCare(settings.get().care, manifest.id, now());
     this.brain = new PetBrain(start, {
@@ -77,7 +77,7 @@ export class PetController {
   /** The cursor is over the pet's window. */
   get handNear(): boolean { return this.cursorInside; }
   /** For the diary. */
-  get mouseState(): string { return `interactive ${String(this.interactive)} core ${this.onCore} dragging ${this.dragging} state ${this.brain.view.state}`; }
+  get mouseState(): string { return `interactive ${String(this.interactive)} core ${this.onCore} dragging ${this.dragging}`; }
 
   get view(): PetView { return this.brain.view; }
 
@@ -116,7 +116,15 @@ export class PetController {
       this.applyWindow();
       this.setInteractive(false);
       this.win.showInactive();
-    } else this.win.hide();
+      this.win.webContents.setBackgroundThrottling(false);
+      this.note('shown');
+    } else {
+      // Hidden without this, Chromium does not notice that it was hidden and never shows its inner window again, the one that takes the mouse:
+      // the cat is back and can be stroked, but Windows swallows every press.
+      this.win.webContents.setBackgroundThrottling(true);
+      this.win.hide();
+      this.note('hidden');
+    }
     this.updateTimers();
   }
 

@@ -13,7 +13,7 @@ export interface HandFacts {
   className: string;
 }
 
-interface Module { look(pet: Buffer): [...number[], string] | undefined; mouse(pet: Buffer): [number, number, number, string] | undefined }
+interface Module { look(pet: Buffer): [...number[], string] | undefined; mouse(pet: Buffer): [number, number, number, string] | undefined; heal(pet: Buffer): number | undefined }
 
 /** native/foreground.node: a few facts from Windows. Never the title or contents of a window. */
 export class Native {
@@ -21,7 +21,7 @@ export class Native {
 
   constructor(file: string, private readonly pet: Buffer) {
     this.module = createRequire(import.meta.url)(file) as Module;
-    if (typeof this.module.look !== 'function' || typeof this.module.mouse !== 'function') throw new Error('foreground.node does not fit this version of Electron');
+    if (typeof this.module.look !== 'function' || typeof this.module.mouse !== 'function' || typeof this.module.heal !== 'function') throw new Error('foreground.node does not fit this version of Electron');
   }
 
   front(): FrontFacts | null {
@@ -33,6 +33,9 @@ export class Native {
       sameScreen: same === 1, className, style, maximised: maximised === 1, petOnTop: onTop === 1,
     };
   }
+
+  /** Chromium takes the mouse with a window inside the pet's window. Shows it again if it was left hidden; true if that was needed. */
+  heal(): boolean { return this.module.heal(this.pet) === 1; }
 
   hand(): HandFacts | null {
     const facts = this.module.mouse(this.pet);

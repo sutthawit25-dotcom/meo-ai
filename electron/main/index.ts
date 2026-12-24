@@ -39,7 +39,7 @@ async function main(settings: SettingsStore, journal: Journal): Promise<void> {
   session.defaultSession.setSpellCheckerEnabled(false); // would download dictionaries
   const win = createPetWindow(settings.get().alwaysOnTop);
   const native = loadNative(win);
-  const controller = new PetController(win, bundle.manifest, settings);
+  const controller = new PetController(win, bundle.manifest, settings, journal.note);
   followMouse(win, native, controller, journal.note);
   const naming = new NameWindow(() => {
     const { character, names } = settings.get();
@@ -79,6 +79,7 @@ async function main(settings: SettingsStore, journal: Journal): Promise<void> {
 
   const desktop = new DesktopWatcher(win, native, {
     onFullscreen: (active) => controller.setAside(active),
+    onDeaf: () => journal.note('the inner window was hidden, shown again'),
     onSunk: () => { if (settings.get().alwaysOnTop) keepOnTop(win, true); },
   });
 
