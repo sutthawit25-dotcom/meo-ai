@@ -17,7 +17,7 @@ const lag = async (what) => say(`mouse delay ms (median, 95%, worst) ${what}: ${
 if (part === 'clicks') await lag('without MEO');
 
 const data = mkdtempSync(join(tmpdir(), 'meo-'));
-writeFileSync(join(data, 'settings.json'), JSON.stringify({ hideInFullscreen: part === 'after', position: { x: 500, y: 600 } }));
+writeFileSync(join(data, 'settings.json'), JSON.stringify({ alwaysOnTop: !process.env.OFF, hideInFullscreen: part === 'after', position: { x: 500, y: 600 } }));
 const exe = join(resolve(dir), 'node_modules', 'electron', 'dist', 'electron.exe');
 const app = spawn(exe, [resolve(dir), `--user-data-dir=${data}`, '--remote-debugging-port=9333', '--inspect=9334'], { stdio: ['ignore', 'pipe', 'pipe'] });
 let log = ''; app.stdout.on('data', (d) => { log += d; }); app.stderr.on('data', (d) => { log += d; });
@@ -106,7 +106,7 @@ const check = async (what) => { // how long the cat is behind, looking for 4 sec
 };
 await page(`meo.action('sleep')`); await zz(1500);
 await check('nothing else open');
-for (const kind of ['ordinary', 'chrome', 'edge', 'topmost']) {
+for (const kind of (process.env.KINDS ?? 'ordinary,chrome,edge,topmost').split(',')) {
   const p = await chat(kind);
   await check(`${kind} opened`);
   for (let k = 1; k < 4; k++) { await type(); await check(`${kind}, clicked to write, time ${k}`); }

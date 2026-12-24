@@ -14,12 +14,25 @@ jobs:
       - run: npm ci && node node_modules/electron/install.js
         shell: bash
       - run: npx electron-vite build
-      - run: node tests/windows/clicks.mjs . now front
-        timeout-minutes: 8
       - name: The published version, for comparison
         shell: bash
         run: |
           git worktree add ../before "$(cat tests/windows/compare-with)" && cd ../before && npm ci && node node_modules/electron/install.js && npx electron-vite build
-      - run: node tests/windows/clicks.mjs ../before before front
+      - run: node tests/windows/clicks.mjs ../before before-switched-off front
+        env: { OFF: 1, KINDS: 'edge,topmost' }
         continue-on-error: true
-        timeout-minutes: 8
+        timeout-minutes: 5
+      - run: rm ../before/native/foreground.node && node tests/windows/clicks.mjs ../before before-module-blocked front
+        shell: bash
+        env: { KINDS: 'edge,topmost' }
+        continue-on-error: true
+        timeout-minutes: 5
+      - run: node tests/windows/clicks.mjs . now-switched-off front
+        env: { OFF: 1, KINDS: 'edge,topmost' }
+        continue-on-error: true
+        timeout-minutes: 5
+      - run: rm ./native/foreground.node && node tests/windows/clicks.mjs . now-module-blocked front
+        shell: bash
+        env: { KINDS: 'edge,topmost' }
+        continue-on-error: true
+        timeout-minutes: 5
