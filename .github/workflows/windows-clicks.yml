@@ -15,4 +15,5 @@ jobs:
         shell: bash
       - run: npx electron-vite build
       - run: node tests/windows/clicks.mjs . now after
+        env: { HIDE: 1 }
         timeout-minutes: 12

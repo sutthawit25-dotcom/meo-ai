@@ -75,6 +75,32 @@ static napi_value mouse(napi_env env, napi_callback_info cb) {
   return out;
 }
 
+/* Chromium takes the mouse with a window of its own inside the pet's window. */
+static const char INNER[] = "Chrome_RenderWidgetHostHWND";
+
+/* inner(petHandle: Buffer, show: Buffer | undefined) -> [exists, visible, width, height]; with a second argument it is shown again when it was left hidden. */
+static napi_value inner(napi_env env, napi_callback_info cb) {
+  size_t argc = 2, size = 0;
+  napi_value arg[2] = {0, 0}, out = 0, v = 0;
+  void *data = 0;
+  HWND pet = 0, child;
+  RECT r = {0, 0, 0, 0};
+  int32_t facts[4];
+  if (napi_get_cb_info(env, cb, &argc, arg, 0, 0) || argc < 1 || napi_get_buffer_info(env, arg[0], &data, &size) || size != sizeof pet) return 0;
+  CopyMemory(&pet, data, sizeof pet);
+  child = FindWindowExA(pet, 0, INNER, 0);
+  if (child && argc > 1 && IsWindowVisible(pet) && !IsWindowVisible(child)) ShowWindow(child, SW_SHOWNA);
+  if (child) GetWindowRect(child, &r);
+  facts[0] = child != 0;
+  facts[1] = child && (GetWindowLongA(child, GWL_STYLE) & WS_VISIBLE);
+  facts[2] = r.right - r.left;
+  facts[3] = r.bottom - r.top;
+  if (napi_create_array(env, &out)) return 0;
+  for (uint32_t i = 0; i < 4; i++)
+    if (napi_create_int32(env, facts[i], &v) || napi_set_element(env, out, i, v)) return 0;
+  return out;
+}
+
 #define FIND(name) if (!(name = (void *)GetProcAddress(GetModuleHandleA(0), #name))) return exports
 __declspec(dllexport) int32_t node_api_module_get_api_version_v1(void) { return 8; }
 __declspec(dllexport) napi_value napi_register_module_v1(napi_env env, napi_value exports) {
@@ -83,5 +109,6 @@ __declspec(dllexport) napi_value napi_register_module_v1(napi_env env, napi_valu
   FIND(napi_set_element); FIND(napi_create_int32); FIND(napi_create_string_latin1); FIND(napi_set_named_property);
   if (!napi_create_function(env, "look", 4, look, 0, &fn)) napi_set_named_property(env, exports, "look", fn);
   if (!napi_create_function(env, "mouse", 5, mouse, 0, &fn)) napi_set_named_property(env, exports, "mouse", fn);
+  if (!napi_create_function(env, "inner", 5, inner, 0, &fn)) napi_set_named_property(env, exports, "inner", fn);
   return exports;
 }
