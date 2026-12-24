@@ -82,6 +82,32 @@ await page(`globalThis.__busy = setInterval(() => { const t = performance.now();
 { let ok = 0; for (let k = 0; k < 10; k++) { await close(); await page(`meo.action('sleep')`); const i = await info(); const [x, y] = spot(i); await park(); await mouse(`to ${x} ${y}`); await zz(120); await mouse('down 2'); await zz(60); await mouse('up 2'); await zz(900); if (await open()) ok++; } say(`very slow computer: ${ok}/10`); }
 await page(`clearInterval(globalThis.__busy)`);
 }
+const wm = (code) => main(`(() => { const { BrowserWindow, screen, powerMonitor } = process.getBuiltinModule('module').createRequire(process.execPath)('electron'); const win = BrowserWindow.getAllWindows().find((w) => w.getTitle() === 'MEO'); ${code} })()`);
+if (part === 'front') {
+// Writing in a chat program must not leave the cat behind it.
+const front = async () => { const [x, y] = spot(await info()); return mouse(`front ${x} ${y}`); };
+const chat = async (kind) => { const p = spawn('powershell', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', join(import.meta.dirname, 'chat.ps1'), kind], { stdio: 'ignore' }); for (let k = 0; k < 40; k++) { await zz(250); if (Number(await mouse('there'))) break; } await zz(800); return p; };
+const box = JSON.parse(await wm(`const a = screen.getPrimaryDisplay().workArea; return JSON.stringify([a.x + 60, a.y + a.height - 24])`));
+const type = async () => { await mouse(`to ${box[0]} ${box[1]}`); await zz(150); await mouse('down 1'); await zz(50); await mouse('up 1'); };
+const check = async (what) => { // how long the cat is behind, looking for 4 seconds
+  const start = Date.now(); let back = null, behind = 0, looks = 0; const seen = new Set();
+  while (Date.now() - start < 4000) { const f = await front(); looks++; seen.add(f); if (f === 'MEO') back ??= Date.now() - start; else { behind++; back = null; } await zz(40); }
+  say(`${back === null ? 'BEHIND' : 'front '} ${what}: ${back === null ? 'stays behind' : `in front for good after ${back} ms`} (${behind} of ${looks} looks behind)`);
+};
+await page(`meo.action('sleep')`); await zz(1500);
+await check('nothing else open');
+for (const kind of ['ordinary', 'topmost']) {
+  const p = await chat(kind);
+  await check(`${kind} chat opened`);
+  for (let k = 1; k < 4; k++) { await type(); await check(`${kind} chat, clicked to write, time ${k}`); }
+  await mouse('sink out'); await type(); await check(`${kind} chat, cat thrown out of the top group`);
+  await mouse('sink bottom'); await type(); await check(`${kind} chat, cat thrown to the very back`);
+  await wm(`win.hide(); return 1`); await zz(700); await wm(`win.showInactive(); return 1`); await type(); await check(`${kind} chat, after hiding and showing`);
+  await page(`meo.action('wake')`); await zz(300); const [x, y] = spot(await info()); await mouse(`to ${x} ${y}`); await zz(300); const { seq } = (await info()).v; await mouse('down 1'); await zz(60); await mouse('up 1'); await zz(400);
+  say(`${(await info()).v.seq !== seq ? 'ok   ' : 'DEAD '} ${kind} chat, click on the cat above it`); await park(); await page(`meo.action('sleep')`); await zz(1500);
+  p.kill(); await zz(1000);
+}
+}
 if (part === 'after') {
 // Whatever the owner did before, the next click and the next drag must still work.
 const button = async (label) => JSON.parse((await page(`(() => { const b = [...document.querySelectorAll('button')].find((e) => (e.innerText + e.title + (e.ariaLabel ?? '')).includes('${label}')); if (!b) return 'null'; const r = b.getBoundingClientRect(); return JSON.stringify([screenX + r.x + r.width / 2, screenY + r.y + r.height / 2]); })()`)) ?? 'null');
@@ -98,7 +124,6 @@ const healthy = async (what) => {
   const good = click && drag; say(`${good ? 'ok  ' : 'DEAD'} after ${what}: click ${click}, drag ${drag}`);
   if (!good) { await page(`location.reload()`); await zz(4000); await again(); }
 };
-const wm = (code) => main(`(() => { const { BrowserWindow, screen, powerMonitor } = process.getBuiltinModule('module').createRequire(process.execPath)('electron'); const win = BrowserWindow.getAllWindows().find((w) => w.getTitle() === 'MEO'); ${code} })()`);
 const cat = async () => spot(await info());
 await healthy('starting');
 for (let k = 1; k < 4; k++) {
@@ -162,5 +187,5 @@ await close(); page(`while (true) {}`); await zz(1000);
 { let back = false; for (let k = 0; k < 25 && !back; k++) { await mouse(`to ${300 + (k % 2) * 60} 300`); await zz(1000); try { const t = (await (await fetch('http://127.0.0.1:9333/json')).json()).find((q) => q.type === 'page' && q.url.includes('pet')); if (t) { page = await Promise.race([connect(9333, (q) => q.type === 'page' && q.url.includes('pet')), zz(3000).then(() => null)]) ?? page; back = (await Promise.race([page('1 + 1'), zz(1500)])) === 2; } } catch { /* still down */ } if (back) { say(`frozen drawing recovers after about ${k + 1} s`); } } if (!back) say('frozen drawing: never recovers'); else { await zz(2500); await page(follow); await zz(500); say(`click after recovering: ${await pressMenu(100) ? 'works' : 'FAILS'}`); } }
 }
 say(`app log: ${log.split('\n').filter((l) => /\[(overlay|desktop|character)\]/.test(l)).slice(0, 5).join(' | ') || 'clean'}`);
-await zz(1500); if (part === 'held' || part === 'after') try { console.log(readFileSync(join(data, 'meo.log'), 'utf8')); } catch { /* an older version */ }
+await zz(1500); if (['held', 'after', 'front'].includes(part)) try { console.log(readFileSync(join(data, 'meo.log'), 'utf8')); } catch { /* an older version */ }
 app.kill(); ps.kill(); process.exit(0);
