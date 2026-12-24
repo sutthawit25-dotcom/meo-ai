@@ -101,12 +101,12 @@ const healthy = async (what) => {
 const wm = (code) => main(`(() => { const { BrowserWindow, screen, powerMonitor } = process.getBuiltinModule('module').createRequire(process.execPath)('electron'); const win = BrowserWindow.getAllWindows().find((w) => w.getTitle() === 'MEO'); ${code} })()`);
 const cat = async () => spot(await info());
 await healthy('starting');
-await wm(`win.hide(); return 1`); await zz(1500); await wm(`win.showInactive(); return 1`); await zz(1200); await healthy('hiding and showing the window behind its back');
 for (let k = 1; k < 4; k++) {
   await wm(`globalThis.__film = new BrowserWindow({ frame: false, fullscreen: true, backgroundColor: '#203040' }); globalThis.__film.setAlwaysOnTop(true); return 1`); await zz(5000);
   const gone = !(await wm(`return win.isVisible()`)); await wm(`globalThis.__film.destroy(); return 1`); await zz(4000);
   await healthy(`a full screen film (${gone ? 'hidden meanwhile' : 'NOT hidden'}), time ${k}`);
 }
+await wm(`win.hide(); return 1`); await zz(1500); await wm(`win.showInactive(); return 1`); await zz(1200); await healthy('hiding and showing the window behind its back');
 await menu(); await press('เปลี่ยน'); await press('เมนคูน'); await zz(2500); await healthy('choosing another cat');
 await menu(); await press('เปลี่ยน'); await press('ดัลเมเชี่ยน'); await zz(2500); await healthy('choosing a dog');
 await menu(); await press('เล่น'); await zz(6000); await healthy('play in the menu');
