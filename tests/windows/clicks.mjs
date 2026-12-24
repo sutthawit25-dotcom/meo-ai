@@ -82,6 +82,45 @@ await page(`globalThis.__busy = setInterval(() => { const t = performance.now();
 { let ok = 0; for (let k = 0; k < 10; k++) { await close(); await page(`meo.action('sleep')`); const i = await info(); const [x, y] = spot(i); await park(); await mouse(`to ${x} ${y}`); await zz(120); await mouse('down 2'); await zz(60); await mouse('up 2'); await zz(900); if (await open()) ok++; } say(`very slow computer: ${ok}/10`); }
 await page(`clearInterval(globalThis.__busy)`);
 }
+if (part === 'after') {
+// Whatever the owner did before, the next click and the next drag must still work.
+const button = async (label) => JSON.parse((await page(`(() => { const b = [...document.querySelectorAll('button')].find((e) => (e.innerText + e.title + (e.ariaLabel ?? '')).includes('${label}')); if (!b) return 'null'; const r = b.getBoundingClientRect(); return JSON.stringify([screenX + r.x + r.width / 2, screenY + r.y + r.height / 2]); })()`)) ?? 'null');
+const press = async (label) => { const at = await button(label); if (!at) { say(`  no button ${label}: ${await page(`[...document.querySelectorAll('button')].map((b) => b.innerText + '/' + b.title + '/' + b.ariaLabel).join(' | ')`)}`); return; } await mouse(`to ${Math.round(at[0])} ${Math.round(at[1])}`); await zz(250); await mouse('down 1'); await zz(60); await mouse('up 1'); await zz(500); };
+const menu = async () => { await pressMenu(200); };
+const again = async () => { try { page = await connect(9333, (t) => t.type === 'page' && t.url.includes('pet')); await page(follow); await zz(300); } catch { /* reported below */ } };
+const healthy = async (what) => {
+  await close(); await park(); await zz(3500);
+  let [x, y] = spot(await info()); await mouse(`to ${x} ${y}`); await zz(300);
+  const { seq } = (await info()).v; await mouse('down 1'); await zz(60); await mouse('up 1'); await zz(300); const click = (await info()).v.seq !== seq;
+  await park(); await zz(3000); [x, y] = spot(await info()); await mouse(`to ${x} ${y}`); await zz(200); await mouse('down 1'); await zz(60);
+  for (let q = 1; q <= 8; q++) { await mouse(`to ${x + q * 8 * (x > 500 ? -1 : 1)} ${y - q * 4}`); await zz(20); }
+  await zz(120); const drag = (await info()).v.state === 'DRAGGED'; await mouse('up 1'); await zz(300);
+  const good = click && drag; say(`${good ? 'ok  ' : 'DEAD'} after ${what}: click ${click}, drag ${drag}`);
+  if (!good) { await page(`location.reload()`); await zz(4000); await again(); }
+};
+const wm = (code) => main(`(() => { const { BrowserWindow, screen, powerMonitor } = process.getBuiltinModule('module').createRequire(process.execPath)('electron'); const win = BrowserWindow.getAllWindows().find((w) => w.getTitle() === 'MEO'); ${code} })()`);
+const cat = async () => spot(await info());
+await healthy('starting');
+await menu(); await press('เปลี่ยน'); await press('เมนคูน'); await zz(2500); await healthy('choosing another cat');
+await menu(); await press('เปลี่ยน'); await press('ดัลเมเชี่ยน'); await zz(2500); await healthy('choosing a dog');
+await menu(); await press('เล่น'); await zz(6000); await healthy('play in the menu');
+await menu(); await press('นอน'); await zz(2000); await healthy('sleep in the menu');
+await menu(); await press('อาหาร'); await zz(300); { const at = await page(`(() => { const r = document.querySelector('[data-hit] button').getBoundingClientRect(); return JSON.stringify([screenX + r.x + r.width / 2, screenY + r.y + r.height / 2]); })()`); const [bx, by] = JSON.parse(at); await mouse(`to ${Math.round(bx)} ${Math.round(by)}`); await zz(250); await mouse('down 1'); await zz(60); await mouse('up 1'); } await zz(6000); await healthy('feeding');
+await menu(); await press('แต่งตัว'); await zz(500); await healthy('looking at the wardrobe');
+await menu(); await zz(8500); await healthy('a menu that closes by itself');
+{ const at = await page(`1`); await menu(); const more = JSON.parse(await page(`(() => { const b = [...document.querySelectorAll('button')].at(-1).getBoundingClientRect(); return JSON.stringify([screenX + b.x + b.width / 2, screenY + b.y + b.height / 2]); })()`)); await mouse(`to ${Math.round(more[0])} ${Math.round(more[1])}`); await zz(250); await mouse('down 1'); await zz(60); await mouse('up 1'); await zz(1200); await mouse('to 40 40'); await zz(200); await mouse('down 1'); await zz(60); await mouse('up 1'); await zz(800); await healthy('the big menu, closed by clicking elsewhere'); }
+{ const [x, y] = await cat(); await mouse(`to ${x} ${y}`); await zz(200); await mouse('down 3'); await zz(60); await mouse('up 3'); await healthy('a click with the wheel'); }
+{ const [x, y] = await cat(); await mouse(`to ${x} ${y}`); await zz(200); for (let k = 0; k < 8; k++) { await mouse('down 1'); await zz(20); await mouse('up 1'); await zz(30); } await healthy('eight quick clicks'); }
+{ const [x, y] = await cat(); await mouse(`to ${x} ${y}`); await zz(200); await mouse('down 1'); await zz(3000); await mouse('up 1'); await healthy('a long press'); }
+{ const [x, y] = await cat(); await mouse(`to ${x} ${y}`); await zz(200); await mouse('down 2'); await zz(50); for (let k = 1; k < 9; k++) { await mouse(`to ${x + k * 20} ${y - k * 10}`); await zz(20); } await mouse('up 2'); await healthy('dragging with the right button'); }
+{ const [x, y] = await cat(); await mouse(`to ${x} ${y}`); await zz(200); await mouse('down 1'); await zz(30); await mouse('to 40 40'); await zz(30); await mouse('up 1'); await healthy('throwing the cat away in one go'); }
+{ const [x, y] = await cat(); await mouse(`to ${x} ${y}`); await zz(200); await mouse('down 1'); await zz(60); await mouse(`to ${x + 30} ${y - 20}`); await zz(200); await mouse('down 2'); await zz(60); await mouse('up 1'); await zz(60); await mouse('up 2'); await healthy('both buttons while dragging'); }
+{ const [x, y] = await cat(); await mouse(`to ${x} ${y}`); await zz(200); await mouse('down 1'); await zz(60); await mouse(`to ${x + 30} ${y - 20}`); await zz(200); await power('lock-screen'); await zz(300); await mouse('up 1'); await zz(500); await power('unlock-screen'); await zz(500); await healthy('locking the computer during a drag'); }
+{ const [x, y] = await cat(); await mouse(`to ${x} ${y}`); await zz(200); await mouse('down 1'); await zz(60); await wm(`win.hide(); return 1`); await zz(200); await mouse('up 1'); await zz(300); await wm(`win.showInactive(); return 1`); await healthy('disappearing under a pressed button'); }
+{ await wm(`screen.emit('display-metrics-changed', {}, screen.getPrimaryDisplay(), ['workArea']); return 1`); await healthy('a change of display'); }
+{ await wm(`win.setAlwaysOnTop(false); return 1`); await zz(2500); await healthy('losing its place on top'); }
+{ await page(`meo.askName()`); await zz(2500); await wm(`for (const w of BrowserWindow.getAllWindows()) if (w !== win) w.close(); return 1`); await zz(800); await healthy('giving a name'); }
+}
 if (part === 'held') {
 // Another mouse button is stuck down (a worn switch, mouse or remote control software): the cat must still answer.
 await page(`globalThis.__e = []; for (const t of ['pointerdown', 'pointermove', 'pointerup', 'pointercancel', 'gotpointercapture', 'lostpointercapture', 'mousedown', 'mouseup', 'contextmenu']) addEventListener(t, (e) => { const l = t + '/' + e.button + '/' + e.buttons; if (__e.at(-1) !== l) __e.push(l); }, true); 1`);
@@ -117,5 +156,5 @@ await close(); page(`while (true) {}`); await zz(1000);
 { let back = false; for (let k = 0; k < 25 && !back; k++) { await mouse(`to ${300 + (k % 2) * 60} 300`); await zz(1000); try { const t = (await (await fetch('http://127.0.0.1:9333/json')).json()).find((q) => q.type === 'page' && q.url.includes('pet')); if (t) { page = await Promise.race([connect(9333, (q) => q.type === 'page' && q.url.includes('pet')), zz(3000).then(() => null)]) ?? page; back = (await Promise.race([page('1 + 1'), zz(1500)])) === 2; } } catch { /* still down */ } if (back) { say(`frozen drawing recovers after about ${k + 1} s`); } } if (!back) say('frozen drawing: never recovers'); else { await zz(2500); await page(follow); await zz(500); say(`click after recovering: ${await pressMenu(100) ? 'works' : 'FAILS'}`); } }
 }
 say(`app log: ${log.split('\n').filter((l) => /\[(overlay|desktop|character)\]/.test(l)).slice(0, 5).join(' | ') || 'clean'}`);
-await zz(1500); if (part === 'held') try { console.log(readFileSync(join(data, 'meo.log'), 'utf8')); } catch { /* an older version */ }
+await zz(1500); if (part === 'held' || part === 'after') try { console.log(readFileSync(join(data, 'meo.log'), 'utf8')); } catch { /* an older version */ }
 app.kill(); ps.kill(); process.exit(0);
