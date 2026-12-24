@@ -19,6 +19,7 @@ export const IPC = {
   menu: 'pet:menu',
   update: 'pet:update',
   log: 'pet:log',
+  trace: 'pet:trace',
   character: 'pet:character',
   select: 'pet:select',
   wear: 'pet:wear',
@@ -84,6 +85,8 @@ export interface MeoPetApi {
   askName(): void;
   /** Another cat was chosen: call init() again. */
   onCharacter(fn: () => void): () => void;
+  /** One line for the diary. */
+  trace(what: string): void;
   log(message: string): void;
   /** Horizontal screen position of the pet's window, used to feel how fast it is carried. */
   windowX(): number;

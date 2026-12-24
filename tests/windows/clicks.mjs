@@ -117,4 +117,5 @@ await close(); page(`while (true) {}`); await zz(1000);
 { let back = false; for (let k = 0; k < 25 && !back; k++) { await mouse(`to ${300 + (k % 2) * 60} 300`); await zz(1000); try { const t = (await (await fetch('http://127.0.0.1:9333/json')).json()).find((q) => q.type === 'page' && q.url.includes('pet')); if (t) { page = await Promise.race([connect(9333, (q) => q.type === 'page' && q.url.includes('pet')), zz(3000).then(() => null)]) ?? page; back = (await Promise.race([page('1 + 1'), zz(1500)])) === 2; } } catch { /* still down */ } if (back) { say(`frozen drawing recovers after about ${k + 1} s`); } } if (!back) say('frozen drawing: never recovers'); else { await zz(2500); await page(follow); await zz(500); say(`click after recovering: ${await pressMenu(100) ? 'works' : 'FAILS'}`); } }
 }
 say(`app log: ${log.split('\n').filter((l) => /\[(overlay|desktop|character)\]/.test(l)).slice(0, 5).join(' | ') || 'clean'}`);
+await zz(1500); if (part === 'held') try { console.log(readFileSync(join(data, 'meo.log'), 'utf8')); } catch { /* an older version */ }
 app.kill(); ps.kill(); process.exit(0);

@@ -86,12 +86,22 @@ export function usePointer({ api, stage, host, onMenu }: Options): void {
     window.addEventListener('pointercancel', cancel);
     window.addEventListener('contextmenu', context);
     window.addEventListener('lostpointercapture', cancel);
+    let traced = '';
+    const trace = (e: Event): void => {
+      const p = e as PointerEvent;
+      const line = `${e.type} ${p.button}/${p.buttons} ${p.pointerType ?? ''}`;
+      if (line !== traced) api.trace(`${line} at ${Math.round(p.clientX)},${Math.round(p.clientY)} part ${stage.hitTest(p.clientX, p.clientY)} ui ${overUi(p.clientX, p.clientY)} press ${press ? `${press.button}${press.dragging ? ' dragging' : ''}` : 'none'}`);
+      traced = line;
+    };
+    const TRACED = ['pointerdown', 'pointermove', 'pointerup', 'pointercancel', 'gotpointercapture', 'lostpointercapture', 'mousedown', 'mouseup', 'contextmenu'];
+    for (const type of TRACED) window.addEventListener(type, trace, true);
     const offCursor = api.onCursor((p) => {
       if (p) updateHover(p.x, p.y);
       else if (press && !press.dragging) press = null; // left without ever letting go, as far as we were told
     });
     return () => {
       release(false);
+      for (const type of TRACED) window.removeEventListener(type, trace, true);
       window.removeEventListener('pointerdown', down);
       window.removeEventListener('pointermove', move);
       window.removeEventListener('pointerup', up);

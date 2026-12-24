@@ -28,6 +28,7 @@ const api: MeoPetApi = {
   update: () => ipcRenderer.send('pet:update'),
   openMenu: () => ipcRenderer.send('pet:menu'),
   windowX: () => window.screenX,
+  trace: (what) => ipcRenderer.send('pet:trace', what),
   log: (message) => ipcRenderer.send('pet:log', message),
 };
 

@@ -1,5 +1,5 @@
 import { join } from 'node:path';
-import { app, dialog, powerMonitor, session } from 'electron';
+import { app, dialog, powerMonitor, screen, session, type BrowserWindow } from 'electron';
 import { listCharacters, loadCharacter } from './characterLoader';
 import { registerPetIpc } from './ipc';
 import { PetController } from './petController';
@@ -12,19 +12,35 @@ import { DesktopWatcher } from './fullscreen';
 import { setAutostart } from './autostart';
 import { Updater } from './updater';
 import { Watchdog } from './watchdog';
+import { Journal } from './journal';
+import { Native } from './native';
+import { followMouse } from './mouseDiary';
 
 const assetsRoot = app.isPackaged ? join(process.resourcesPath, 'assets') : join(app.getAppPath(), 'assets');
 const MAX_CRASH_RELOADS = 3;
 /** After that many crashes in a row there is a pause before trying again, but never an end to trying. */
 const CRASH_PAUSE_MS = 60_000;
 
-async function main(settings: SettingsStore): Promise<void> {
+/** Windows only; everything else works without it. */
+function loadNative(win: BrowserWindow): Native | null {
+  if (!DesktopWatcher.supported) return null;
+  try {
+    return new Native(join(app.isPackaged ? process.resourcesPath : app.getAppPath(), 'native/foreground.node'), win.getNativeWindowHandle());
+  } catch (error) {
+    console.error('[desktop] not available:', error);
+    return null;
+  }
+}
+
+async function main(settings: SettingsStore, journal: Journal): Promise<void> {
   const characters = listCharacters(assetsRoot);
   if (!characters.some((c) => c.id === settings.get().character)) settings.set({ character: characters[0]?.id ?? 'meo' });
   let bundle = loadCharacter(assetsRoot, settings.get().character);
   session.defaultSession.setSpellCheckerEnabled(false); // would download dictionaries
   const win = createPetWindow(settings.get().alwaysOnTop);
+  const native = loadNative(win);
   const controller = new PetController(win, bundle.manifest, settings);
+  followMouse(win, native, controller, journal.note);
   const naming = new NameWindow(() => {
     const { character, names } = settings.get();
     const cat = characters.find((c) => c.id === character)!;
@@ -59,9 +75,9 @@ async function main(settings: SettingsStore): Promise<void> {
   registerPetIpc({ win, controller, bundle: () => bundle, characters, select: (character) => settings.set({ character }),
     wear: ({ slot, id }) => {
       if (id === null || bundle.accessories.some((a) => a.def.id === id && a.def.anchor === slot)) settings.set(slot === 'head' ? { hat: id } : { neck: id });
-    }, askName: () => naming.open(), resume: () => settings.set({ paused: false }), update: () => void updater.update(), openMenu: () => tray.popup() });
+    }, askName: () => naming.open(), resume: () => settings.set({ paused: false }), update: () => void updater.update(), openMenu: () => tray.popup(), trace: (what) => journal.note(`page: ${what}`) });
 
-  const desktop = new DesktopWatcher(win, join(app.isPackaged ? process.resourcesPath : app.getAppPath(), 'native/foreground.node'), {
+  const desktop = new DesktopWatcher(win, native, {
     onFullscreen: (active) => controller.setAside(active),
     onSunk: () => { if (settings.get().alwaysOnTop) keepOnTop(win, true); },
   });
@@ -116,8 +132,11 @@ async function main(settings: SettingsStore): Promise<void> {
     updater.dispose();
     controller.dispose();
     settings.flush();
+    journal.flush();
   });
 
+  journal.note(`start ${app.getVersion()} windows ${process.getSystemVersion()} displays ${JSON.stringify(screen.getAllDisplays().map((d) => ({ ...d.bounds, scale: d.scaleFactor })))}`);
+  for (const event of ['suspend', 'resume', 'lock-screen', 'unlock-screen'] as const) powerMonitor.on(event as 'suspend', () => journal.note(event));
   await loadPage(win, 'pet');
   controller.start();
   controller.applyVisibility();
@@ -132,10 +151,12 @@ app.setAppUserModelId('ai.meo.desktopcat');
 if (!app.requestSingleInstanceLock()) {
   app.quit();
 } else {
+  const journal = new Journal(join(app.getPath('userData'), 'meo.log'));
+  journal.followConsole();
   const settings = new SettingsStore(join(app.getPath('userData'), 'settings.json'));
   if (settings.get().softwareDrawing) app.disableHardwareAcceleration();
   app.on('window-all-closed', () => app.quit());
-  app.whenReady().then(() => main(settings)).catch((error: unknown) => {
+  app.whenReady().then(() => main(settings, journal)).catch((error: unknown) => {
     console.error(error);
     dialog.showErrorBox('MEO AI เปิดไม่สำเร็จ', error instanceof Error ? error.message : String(error));
     app.exit(1);

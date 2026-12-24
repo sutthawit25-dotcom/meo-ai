@@ -1,26 +1,8 @@
-import { createRequire } from 'node:module';
 import type { BrowserWindow } from 'electron';
-import { looksFullscreen, type ForegroundInfo } from '@services/desktop/fullscreen';
+import { looksFullscreen } from '@services/desktop/fullscreen';
+import type { Native } from './native';
 
 const EVERY_MS = 1000;
-type Facts = ForegroundInfo & { petOnTop: boolean };
-type Probe = () => Facts | null;
-
-/** Reads a few facts about the window in front from Windows: its size, class and style. Never its title or contents. */
-export function createProbe(file: string, petHandle: Buffer): Probe {
-  const look = createRequire(import.meta.url)(file) as (pet: Buffer) => [...number[], string] | undefined;
-  if (typeof look !== 'function') throw new Error('foreground.node does not fit this version of Electron');
-  return () => {
-    const facts = look(petHandle);
-    if (!facts) return null;
-    const [l, t, r, b, sl, st, sr, sb, same, style, maximised, onTop, className] = facts as [number, number, number, number, number, number, number, number, number, number, number, number, string];
-    return {
-      window: { left: l, top: t, right: r, bottom: b }, screen: { left: sl, top: st, right: sr, bottom: sb },
-      sameScreen: same === 1, className, style, maximised: maximised === 1, petOnTop: onTop === 1,
-    };
-  };
-}
-
 interface Events {
   /** A game, film or presentation started or stopped filling the screen the cat is on. */
   onFullscreen: (active: boolean) => void;
@@ -32,20 +14,14 @@ interface Events {
 export class DesktopWatcher {
   static readonly supported = process.platform === 'win32';
   private timer: NodeJS.Timeout | null = null;
-  private probe: Probe | null = null;
   private hiding = false;
   private active = false;
   private agree = 0;
 
-  constructor(private readonly win: BrowserWindow, private readonly module: string, private readonly events: Events) {}
+  constructor(private readonly win: BrowserWindow, private readonly native: Native | null, private readonly events: Events) {}
 
   start(): void {
     if (!DesktopWatcher.supported || this.timer) return;
-    try {
-      this.probe = createProbe(this.module, this.win.getNativeWindowHandle());
-    } catch (error) {
-      console.error('[desktop] not available:', error);
-    }
     this.timer = setInterval(this.look, EVERY_MS);
   }
 
@@ -59,7 +35,7 @@ export class DesktopWatcher {
 
   private readonly look = (): void => {
     if (this.win.isDestroyed()) return;
-    const facts = this.probe?.() ?? null;
+    const facts = this.native?.front() ?? null;
     if (facts && !facts.petOnTop) this.events.onSunk();
     if (!this.hiding) return;
     const now = looksFullscreen(facts);

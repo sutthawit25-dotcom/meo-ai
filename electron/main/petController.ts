@@ -74,6 +74,11 @@ export class PetController {
     }
   }
 
+  /** The cursor is over the pet's window. */
+  get handNear(): boolean { return this.cursorInside; }
+  /** For the diary. */
+  get mouseState(): string { return `interactive ${String(this.interactive)} core ${this.onCore} dragging ${this.dragging} state ${this.brain.view.state}`; }
+
   get view(): PetView { return this.brain.view; }
 
   start(): void {

@@ -85,6 +85,7 @@ export class WebHost {
       wear: (choice) => this.onWear(choice),
       openMenu: () => { document.querySelector<HTMLElement>('#call')?.focus(); },
       update: () => undefined, // the page is always the newest version
+      trace: () => undefined,
       log: (m) => console.error('[pet]', m),
       windowX: () => this.left,
     };
