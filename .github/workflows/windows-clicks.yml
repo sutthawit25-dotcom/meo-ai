@@ -70,3 +70,16 @@ jobs:
       - run: node tests/windows/clicks.mjs ../before before moving
         continue-on-error: true
         timeout-minutes: 10
+  held:
+    runs-on: windows-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci && node node_modules/electron/install.js
+        shell: bash
+      - run: npx electron-vite build
+      - run: node tests/windows/clicks.mjs . now held
+        timeout-minutes: 6

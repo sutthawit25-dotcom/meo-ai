@@ -82,6 +82,23 @@ await page(`globalThis.__busy = setInterval(() => { const t = performance.now();
 { let ok = 0; for (let k = 0; k < 10; k++) { await close(); await page(`meo.action('sleep')`); const i = await info(); const [x, y] = spot(i); await park(); await mouse(`to ${x} ${y}`); await zz(120); await mouse('down 2'); await zz(60); await mouse('up 2'); await zz(900); if (await open()) ok++; } say(`very slow computer: ${ok}/10`); }
 await page(`clearInterval(globalThis.__busy)`);
 }
+if (part === 'held') {
+// Another mouse button is stuck down (a worn switch, mouse or remote control software): the cat must still answer.
+await page(`globalThis.__e = []; for (const t of ['pointerdown', 'pointermove', 'pointerup', 'pointercancel', 'gotpointercapture', 'lostpointercapture', 'mousedown', 'mouseup', 'contextmenu']) addEventListener(t, (e) => { const l = t + '/' + e.button + '/' + e.buttons; if (__e.at(-1) !== l) __e.push(l); }, true); 1`);
+const events = async () => (await page(`__e.splice(0).join(' ')`));
+for (const [name, held] of [['nothing', 0], ['the wheel', 3], ['a side button', 4], ['the right button', 2]]) {
+  await park(); await page(`meo.action('wake')`); await zz(5000); await close();
+  if (held) { await mouse(`down ${held}`); await zz(200); }
+  let [x, y] = spot(await info()); await mouse(`to ${x} ${y}`); await zz(300); await events();
+  let { seq } = (await info()).v; await mouse('down 1'); await zz(60); await mouse('up 1'); await zz(300);
+  const click = (await info()).v.seq !== seq; const seen = await events();
+  await park(); await zz(3500); const from = await info(); [x, y] = spot(from); await mouse(`to ${x} ${y}`); await zz(200); await mouse('down 1'); await zz(60);
+  for (let q = 1; q <= 12; q++) { await mouse(`to ${x + q * 12} ${y - q * 5}`); await zz(20); }
+  await zz(120); const carried = (await info()).v.state === 'DRAGGED'; await mouse('up 1'); await zz(300); const dropped = (await info()).v.state !== 'DRAGGED';
+  if (held) await mouse(`up ${held}`);
+  say(`${name} held down: left click ${click ? 'works' : 'DEAD'}, drag ${carried && dropped ? 'works' : 'DEAD'} (${seen})`);
+}
+}
 if (part === 'trouble') {
 /** Asked to jump, a healthy cat jumps and then goes on with something else. A frozen one stays in the first pose. */
 const alive = async () => { await page(`meo.action('jump')`); await zz(300); const { seq } = (await info()).v; return Boolean(await wait((v) => v.seq !== seq, 12_000)); };

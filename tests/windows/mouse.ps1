@@ -9,7 +9,10 @@ public static class M {
   [StructLayout(LayoutKind.Sequential)] public struct P { public int X, Y; }
   [StructLayout(LayoutKind.Sequential)] public struct MI { public int dx, dy; public uint data, flags, time; public IntPtr extra; }
   [StructLayout(LayoutKind.Sequential)] public struct I { public uint type; public MI mi; }
-  static uint Send(int dx, int dy, uint f) { var i = new I[1]; i[0].mi.dx = dx; i[0].mi.dy = dy; i[0].mi.flags = f; return SendInput(1, i, Marshal.SizeOf(typeof(I))); }
+  // left, right, wheel, side
+  static readonly uint[] Down = { 0, 0x0002, 0x0008, 0x0020, 0x0080 }, Up = { 0, 0x0004, 0x0010, 0x0040, 0x0100 };
+  static void Press(uint[] f, int b) { Send(0, 0, f[b], b == 4 ? 1u : 0u); }
+  static uint Send(int dx, int dy, uint f, uint data = 0) { var i = new I[1]; i[0].mi.dx = dx; i[0].mi.dy = dy; i[0].mi.flags = f; i[0].mi.data = data; return SendInput(1, i, Marshal.SizeOf(typeof(I))); }
   static void To(int x, int y) { int w = GetSystemMetrics(0), h = GetSystemMetrics(1); Send((x * 65536 + w / 2) / w + 1, (y * 65536 + h / 2) / h + 1, 0x8001); }
   static string Pos() { P p; GetCursorPos(out p); return p.X + " " + p.Y; }
   // How long Windows needs to really move the pointer: any program holding up the mouse shows here.
@@ -23,8 +26,8 @@ public static class M {
     while ((l = Console.ReadLine()) != null) { var a = l.Split(' ');
       switch (a[0]) {
         case "to": To(int.Parse(a[1]), int.Parse(a[2])); Console.WriteLine(Pos()); break;
-        case "down": Send(0, 0, a[1] == "2" ? 0x0008u : 0x0002u); Console.WriteLine("ok"); break;
-        case "up": Send(0, 0, a[1] == "2" ? 0x0010u : 0x0004u); Console.WriteLine("ok"); break;
+        case "down": Press(Down, int.Parse(a[1])); Console.WriteLine("ok"); break;
+        case "up": Press(Up, int.Parse(a[1])); Console.WriteLine("ok"); break;
         case "lag": Console.WriteLine(Lag(int.Parse(a[1]))); break;
         default: Console.WriteLine("?"); break; } } }
 }
