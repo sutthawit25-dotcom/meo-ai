@@ -51,7 +51,7 @@ async function open() {
 }
 const look = async (page) => JSON.parse(await page(`meo.init().then((i) => JSON.stringify({ id: i.bundle.manifest.id, name: i.layout.name, hat: i.layout.hat, scale: i.layout.scale, all: i.characters.map((c) => c.id), update: i.layout.update }))`) ?? 'null');
 
-const before = version(); ok('published version installs', before.startsWith('0.9.'), before);
+const before = version(); ok('published version installs', before !== '' && !before.startsWith(wanted), before);
 await open(); say(`settings folder there: ${existsSync(data)}`);
 await stop(); mkdirSync(data, { recursive: true });
 writeFileSync(join(data, 'settings.json'), JSON.stringify({ character: 'siamese', names: { siamese: 'โมจิ' }, hat: 'cap', scale: 3, hideInFullscreen: false }));
