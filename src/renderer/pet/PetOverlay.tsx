@@ -88,7 +88,7 @@ export function PetOverlay({ init, plain, onLost }: Props) {
             : panel === 'cats'
             ? <CatPicker characters={init.characters} current={init.bundle.manifest.id} onPick={(id) => { setMenu(0); api.selectCharacter(id); }} />
             : panel === 'wardrobe'
-              ? <Wardrobe accessories={init.bundle.accessories} hat={layout.hat} neck={layout.neck} onWear={(choice) => { setMenu(Date.now()); api.wear(choice); }} />
+              ? <Wardrobe accessories={init.bundle.accessories} hat={layout.hat} neck={layout.neck} bed={layout.bed} onWear={(choice) => { setMenu(Date.now()); api.wear(choice); }} />
             : panel === 'foods'
               ? <FoodPicker bundle={init.bundle} onFeed={(food) => { setMenu(0); api.feed(food); }} />
             : <QuickActions care={layout.care} update={layout.update} onUpdate={() => { setMenu(0); api.update(); }} onFood={() => show('foods')} name={layout.name} onName={() => { setMenu(0); api.askName(); }} bundle={init.bundle} state={view.state} onAction={act} onPickCat={() => show('cats')} onDress={() => show('wardrobe')} onMore={() => { setMenu(0); api.openMenu(); }} />}</div>

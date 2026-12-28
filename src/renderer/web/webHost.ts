@@ -52,7 +52,7 @@ export class WebHost {
   private left = 0;
   private layoutKey = '';
   names: Record<string, string> = {};
-  readonly outfit: { head: string | null; neck: string | null } = { head: null, neck: null };
+  readonly outfit: Record<Wear['slot'], string | null> = { head: null, neck: null, bed: null };
 
   constructor(private readonly frame: HTMLIFrameElement, private bundle: CharacterBundle, private readonly characters: CharacterInfo[], private readonly onSelect: (id: string) => void, private readonly onAskName: () => void, private readonly onWear: (choice: Wear) => void, private readonly scale: number, private readonly ground: () => number, touch: boolean, care: Record<string, CareState>) {
     this.care = new PetCare(care, bundle.manifest.id, Date.now());
@@ -192,7 +192,7 @@ export class WebHost {
   private geometry() { return windowGeometry(this.bundle.manifest, this.scale, this.brain.position, this.desk()); }
   private layout(): OverlayLayout {
     const g = this.geometry();
-    return { scale: this.scale, foot: g.foot, ui: g.ui, clip: g.clip, clickThrough: false, name: this.name(), care: this.care.view(), hat: this.outfit.head, neck: this.outfit.neck, update: null };
+    return { scale: this.scale, foot: g.foot, ui: g.ui, clip: g.clip, clickThrough: false, name: this.name(), care: this.care.view(), hat: this.outfit.head, neck: this.outfit.neck, bed: this.outfit.bed, update: null };
   }
 
   private place(): void {

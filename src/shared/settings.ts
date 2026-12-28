@@ -5,6 +5,7 @@ const level = z.number().min(0).max(100);
 export const careSchema = z.object({ food: level, energy: level, fun: level, at: z.number(), /** Friendship points; saves from 0.7 have none. */ bond: z.number().min(0).default(0) });
 export type CareState = z.infer<typeof careSchema>;
 
+export const DEFAULT_BED = 'pillow-cream';
 export const PET_SCALES = [1, 1.5, 2, 3, 4] as const;
 
 export const NAME_MAX = 16;
@@ -24,6 +25,8 @@ export const settingsSchema = z.object({
   care: z.record(z.string(), careSchema).default({}),
   hat: z.string().nullable().default(null),
   neck: z.string().nullable().default(null),
+  /** Pillow to sleep on; null = the bare floor. */
+  bed: z.string().nullable().default(DEFAULT_BED),
   scale: z.number().min(1).max(4).default(2),
   visible: z.boolean().default(true),
   paused: z.boolean().default(false),

@@ -1,5 +1,5 @@
 import type { Wear } from '@shared/ipc';
-import { careSchema, cleanName, type CareState } from '@shared/settings';
+import { careSchema, cleanName, DEFAULT_BED, type CareState } from '@shared/settings';
 import { z } from 'zod';
 import '../pet/api';
 import { loadBundle, loadCharacterList, WebHost } from './webHost';
@@ -9,7 +9,7 @@ const status = $('status');
 const KEY = 'meo-cat';
 const NAMES = 'meo-names';
 const CARE = 'meo-care';
-const SLOTS = { head: 'meo-hat', neck: 'meo-neck' } as const;
+const SLOTS = { head: 'meo-hat', neck: 'meo-neck', bed: 'meo-bed' } as const;
 
 const remembered = (key: string): string | null => { try { return localStorage.getItem(key); } catch { return null; } };
 const remember = (key: string, value: string): void => { try { localStorage.setItem(key, value); } catch { /* private mode: just forget */ } };
@@ -91,9 +91,9 @@ async function start(): Promise<void> {
   const wear = ({ slot, id }: Wear): void => {
     host.wear({ slot, id });
     remember(SLOTS[slot], id ?? '');
-    wardrobe.forEach((b, key) => { if (key.startsWith(slot)) b.setAttribute('aria-pressed', String(key === `${slot}:${id ?? ''}`)); });
+    wardrobe.forEach((b, key) => { if (key.startsWith(`${slot}:`)) b.setAttribute('aria-pressed', String(key === `${slot}:${id ?? ''}`)); });
   };
-  for (const slot of ['head', 'neck'] as const) {
+  for (const slot of ['head', 'neck', 'bed'] as const) {
     const items = bundle.accessories.filter((a) => a.def.anchor === slot);
     for (const item of [null, ...items]) {
       const button = document.createElement('button');
@@ -111,7 +111,7 @@ async function start(): Promise<void> {
       wardrobe.set(`${slot}:${item?.def.id ?? ''}`, button);
       $(`wear-${slot}`).append(button);
     }
-    const worn = remembered(SLOTS[slot]);
+    const worn = remembered(SLOTS[slot]) ?? (slot === 'bed' ? DEFAULT_BED : null);
     wear({ slot, id: items.find((a) => a.def.id === worn)?.def.id ?? null });
   }
 }

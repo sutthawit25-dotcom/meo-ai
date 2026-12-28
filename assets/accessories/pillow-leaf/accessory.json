@@ -1,0 +1,12 @@
+{
+ "id": "pillow-leaf",
+ "name": "หมอนใบไม้",
+ "order": 43,
+ "image": "image.png",
+ "anchor": "bed",
+ "origin": {
+  "x": 46,
+  "y": 45
+ },
+ "lift": 13
+}

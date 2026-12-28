@@ -1,0 +1,12 @@
+{
+ "id": "pillow-velvet",
+ "name": "หมอนกำมะหยี่แดง",
+ "order": 41,
+ "image": "image.png",
+ "anchor": "bed",
+ "origin": {
+  "x": 48,
+  "y": 42
+ },
+ "lift": 14
+}

@@ -1,0 +1,12 @@
+{
+ "id": "pillow-cream",
+ "name": "หมอนกลมสีครีม",
+ "order": 40,
+ "image": "image.png",
+ "anchor": "bed",
+ "origin": {
+  "x": 46,
+  "y": 47
+ },
+ "lift": 13
+}

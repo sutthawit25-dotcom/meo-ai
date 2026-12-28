@@ -96,9 +96,12 @@ export const accessorySchema = z.object({
   name: z.string().min(1),
   order: z.number().default(100),
   image: file,
-  anchor: z.enum(['head', 'neck']),
+  /** 'bed' lies on the ground under a sleeping pet and is not worn. */
+  anchor: z.enum(['head', 'neck', 'bed']),
   /** Pixel inside the image that is placed on the anchor. */
   origin: point,
+  /** How high the pet lies on a 'bed', in sprite pixels. */
+  lift: z.number().int().min(0).max(24).default(0),
   hideIn: z.array(z.string()).default([]),
   /** Other sides of things that are not the same all round. 'side' is drawn facing right. */
   views: z.object({ side: accessoryView, back: accessoryView }).partial().default({}),

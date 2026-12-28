@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { characterManifestSchema, REQUIRED_ANIMATIONS, viewOf } from '@shared/character';
 import { listCharacters, loadCharacter } from '../electron/main/characterLoader';
+import { DEFAULT_SETTINGS } from '@shared/settings';
 import { assets, readMeo } from './helpers';
 
 /** Minimal decoder for 8-bit RGBA PNGs, enough to inspect our own sheets. */
@@ -106,6 +107,32 @@ describe.each(ids)('%s sprite sheets', (id) => {
     expect(b.accessories.find((a) => a.def.id === 'cap')!.views).toMatchObject({ side: expect.stringContaining('data:image/png'), back: expect.stringContaining('data:image/png') });
     for (const slot of ['head', 'neck']) expect(b.accessories.filter((a) => a.def.anchor === slot).length).toBeGreaterThan(8);
     expect(existsSync(join(assets, 'icons/icon.ico'))).toBe(true);
+  });
+
+  it('lies inside every pillow, and the pillow fits the window', () => {
+    const b = loadCharacter(assets, id);
+    const beds = b.accessories.filter((a) => a.def.anchor === 'bed').map((a) => a.def);
+    expect(beds).toHaveLength(4);
+    expect(beds.map((d) => d.id)).toContain(DEFAULT_SETTINGS.bed);
+    const { width: fw, height: fh } = m.frame;
+    for (const bed of beds) {
+      const pillow = decode(join(assets, 'accessories', bed.id, bed.image));
+      expect(pillow.width, bed.id).toBeLessThanOrEqual(fw);
+      for (const name of ['sleep', ...(m.animations['sleep']!.variants ?? [])]) {
+        const sheet = decode(join(dir, m.animations[name]!.sheet));
+        for (let f = 0; f < m.animations[name]!.frames; f++) {
+          // The lowest row of the body rests on the pillow from end to end: nothing hangs in the air beside or under it.
+          for (let x = 0; x < fw; x++) {
+            let y = fh - 1;
+            while (y >= m.origin.y - 6 && !sheet.px[(y * sheet.width + f * fw + x) * 4 + 3]) y--;
+            if (y < m.origin.y - 6) continue;
+            const px = x - m.origin.x + bed.origin.x;
+            const py = y + 1 - m.origin.y - bed.lift + bed.origin.y;
+            if (!pillow.px[(py * pillow.width + px) * 4 + 3]) throw new Error(`${bed.id} ${name} ${f}: in the air at ${x},${y}`);
+          }
+        }
+      }
+    }
   });
 
   it('rejects broken manifests and paths outside the character folder', () => {

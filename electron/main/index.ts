@@ -75,7 +75,7 @@ async function main(settings: SettingsStore, journal: Journal): Promise<void> {
   setAutostart(settings.get().startWithComputer);
   registerPetIpc({ win, controller, bundle: () => bundle, characters, select: (character) => settings.set({ character }),
     wear: ({ slot, id }) => {
-      if (id === null || bundle.accessories.some((a) => a.def.id === id && a.def.anchor === slot)) settings.set(slot === 'head' ? { hat: id } : { neck: id });
+      if (id === null || bundle.accessories.some((a) => a.def.id === id && a.def.anchor === slot)) settings.set(slot === 'head' ? { hat: id } : slot === 'neck' ? { neck: id } : { bed: id });
     }, askName: () => naming.open(), resume: () => settings.set({ paused: false }), update: () => void updater.update(), openMenu: () => tray.popup(), trace: (what) => journal.note(`page: ${what}`) });
 
   const desktop = new DesktopWatcher(win, native, {

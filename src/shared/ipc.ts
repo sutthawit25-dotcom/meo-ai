@@ -32,7 +32,7 @@ export const actionSchema = z.enum(['pet', 'poke', 'play', 'sleep', 'wake', 'jum
 export const foodSchema = z.enum(FOOD_IDS);
 export const dragSchema = z.enum(['start', 'end']);
 
-export const wearSchema = z.object({ slot: z.enum(['head', 'neck']), id: z.string().regex(/^[\w-]+$/).nullable() });
+export const wearSchema = z.object({ slot: z.enum(['head', 'neck', 'bed']), id: z.string().regex(/^[\w-]+$/).nullable() });
 export type Wear = z.infer<typeof wearSchema>;
 
 export interface OverlayLayout {
@@ -49,6 +49,7 @@ export interface OverlayLayout {
   care: CareView;
   hat: string | null;
   neck: string | null;
+  bed: string | null;
   /** A newer version is waiting or on its way. */
   update: UpdateNote | null;
 }

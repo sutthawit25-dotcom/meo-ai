@@ -1,0 +1,12 @@
+{
+ "id": "pillow-paws",
+ "name": "หมอนลายอุ้งเท้า",
+ "order": 42,
+ "image": "image.png",
+ "anchor": "bed",
+ "origin": {
+  "x": 46,
+  "y": 44
+ },
+ "lift": 13
+}

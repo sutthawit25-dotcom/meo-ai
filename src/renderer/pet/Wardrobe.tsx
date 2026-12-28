@@ -2,14 +2,14 @@ import { useState } from 'react';
 import type { CharacterBundle } from '@shared/character';
 import type { Wear } from '@shared/ipc';
 
-interface Props { accessories: CharacterBundle['accessories']; hat: string | null; neck: string | null; onWear: (choice: Wear) => void }
+interface Props { accessories: CharacterBundle['accessories']; hat: string | null; neck: string | null; bed: string | null; onWear: (choice: Wear) => void }
 
-const TABS = [['head', 'หมวก'], ['neck', 'คอ']] as const;
+const TABS = [['head', 'หมวก'], ['neck', 'คอ'], ['bed', 'หมอน']] as const;
 
-/** One hat and one neck piece can be worn together. */
-export function Wardrobe({ accessories, hat, neck, onWear }: Props) {
+/** One hat and one neck piece can be worn together. The pillow is for sleeping. */
+export function Wardrobe({ accessories, hat, neck, bed, onWear }: Props) {
   const [slot, setSlot] = useState<Wear['slot']>('head');
-  const worn = slot === 'head' ? hat : neck;
+  const worn = { head: hat, neck, bed }[slot];
   const items = accessories.filter((a) => a.def.anchor === slot);
   const cell = 'pixel-box flex h-[30px] w-9 cursor-pointer items-center justify-center text-xs font-bold';
   return (
